@@ -88,7 +88,7 @@ function loadDraft(id) {
   } catch (e) { return []; }
 }
 function saveDraft(id, answers) {
-  try { localStorage.setItem(STORY_DRAFT_KEY, JSON.stringify({ id: id, answers: answers })); } catch (e) {}
+  safeSetItem(STORY_DRAFT_KEY, JSON.stringify({ id: id, answers: answers }));
 }
 function clearDraft() {
   try { localStorage.removeItem(STORY_DRAFT_KEY); } catch (e) {}

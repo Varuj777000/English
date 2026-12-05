@@ -157,7 +157,7 @@ function renderMyWords() {
         '<div class="word-main">' +
           '<b>' + escapeHtml(w.en) + "</b>" + speakButtonHtml(w.en) + " — " + escapeHtml(w.ru) +
           (w.example ? '<div class="muted small">' + escapeHtml(w.example) + speakButtonHtml(w.example) + "</div>" : "") +
-          '<div class="muted small">' + source + ", " + w.added + "</div>" +
+          '<div class="muted small">' + source + ", " + escapeHtml(w.added) + "</div>" +
         "</div>" +
         '<button class="btn btn-small" data-delete="' + escapeHtml(w.en) + '" title="Удалить">✕</button>' +
       "</div>"
@@ -233,8 +233,12 @@ function showReviewCard() {
 
 function onReviewAnswered(item, result) {
   const progress = loadProgress();
-  if (!result.skippedMissing && !result.alreadyApplied) gradeReviewItem(progress, item, result.quality);
-  recordActivity(progress, { words: 1 });
+  // «Уже знаю» (result.known) обрабатывает сам gradeReviewItem — на этом свежем progress.
+  // Пропущенная карточка — не работа ученика: не оцениваем и не считаем активность.
+  if (!result.skippedMissing) {
+    gradeReviewItem(progress, item, result.quality, { known: !!result.known });
+    recordActivity(progress, { words: 1 });
+  }
 
   if (result.disputed) {
     const word = wordByKey(progress, item.ref);

@@ -170,7 +170,7 @@ function pickPreferUnseen(items, count, isUnseen) {
 }
 
 function startNewRun() {
-  run = { startedAt: new Date().toISOString(), flow: buildFlow(), index: 0, answers: {} };
+  run = { startedAt: new Date().toISOString(), activeMs: 0, lastTick: Date.now(), flow: buildFlow(), index: 0, answers: {} };
   saveRun();
   showQuestion();
 }
@@ -229,6 +229,7 @@ function answerCurrent(chosen) {
   const q = currentQuestion();
   if (!q) return;
   run.answers[q.id] = { chosen: chosen, correct: chosen === q.answer };
+  tickRun();
   checkBlockStop(q);
   run.index += 1;
   saveRun();
@@ -254,14 +255,28 @@ function checkBlockStop(q) {
 }
 
 function finishRun() {
+  // Уже применено, но вкладку закрыли/обновили до clearRun — второй раз НЕ применяем,
+  // просто показываем сохранённый результат.
+  if (run.appliedAt && run.appliedResult) {
+    const r = run.appliedResult, prev = run.appliedPreviousLevel;
+    clearRun();
+    showResult(r, prev);
+    return;
+  }
   const result = evaluateTest(DATA.checkpoints, run.answers);
-  result.minutes = Math.max(1, Math.round((Date.now() - Date.parse(run.startedAt)) / 60000));
+  result.minutes = Math.max(1, Math.round((run.activeMs || 0) / 60000));
   // Вопросы, на которые вы реально ответили (без пропущенных по адаптивности) —
   // чтобы в следующий раз в первую очередь показать то, чего вы ещё не видели.
   result.askedIds = Object.keys(run.answers).filter(function (id) { return !run.answers[id].skipped; });
 
   const progress = loadProgress();
   const previousLevel = applyCheckpointResult(progress, result);
+  // Сначала помечаем прохождение как применённое (с результатом), и только потом
+  // сохраняем прогресс: при перезагрузке между записями результат не задвоится.
+  run.appliedAt = Date.now();
+  run.appliedResult = result;
+  run.appliedPreviousLevel = previousLevel;
+  saveRun();
   saveProgress(progress);
 
   clearRun();
@@ -299,13 +314,22 @@ function loadRun() {
     const saved = JSON.parse(localStorage.getItem(RUN_KEY));
     if (!saved || !Array.isArray(saved.flow)) return null;
     saved.flow = saved.flow.filter(function (id) { return QUESTION_BY_ID[id]; });
+    saved.lastTick = Date.now(); // возобновили: время простоя не считаем
     return saved;
   } catch (e) {
     return null;
   }
 }
 
-function saveRun() { localStorage.setItem(RUN_KEY, JSON.stringify(run)); }
+function saveRun() { safeSetItem(RUN_KEY, JSON.stringify(run)); }
+// Длительность = сумма «живых» промежутков между ответами, каждый не больше 5 минут
+// (иначе прохождение, продолженное на следующий день, показало бы ~1440 минут).
+function tickRun() {
+  const now = Date.now();
+  run.activeMs = (run.activeMs || 0) + Math.min(Math.max(now - (run.lastTick || now), 0), 5 * 60000);
+  run.lastTick = now;
+}
+
 function clearRun() { localStorage.removeItem(RUN_KEY); run = null; }
 
 // ---------------------------------------------------------------------

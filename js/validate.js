@@ -67,7 +67,8 @@ function validateData() {
   DATA.words.forEach(function (w, i) {
     const where = "Слово «" + (w.en || "#" + (i + 1)) + "»";
     if (!w.en || !w.ru) errors.push(where + ": нужны поля en и ru");
-    const key = String(w.en).toLowerCase().trim();
+    // та же нормализация, что в wordKey() (words-store.js), который есть не на всех страницах
+    const key = String(w.en).toLowerCase().replace(/[’‘`]/g, "'").replace(/\s+/g, " ").trim();
     if (wordKeys.has(key)) errors.push(where + ": такое слово уже есть");
     wordKeys.add(key);
     if (w.level && LEVELS.indexOf(w.level) === -1) errors.push(where + ": неизвестный уровень «" + w.level + "»");

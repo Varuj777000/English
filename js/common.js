@@ -52,6 +52,20 @@ function renderHeader() {
   }
 }
 
+// Неблокирующая плашка вверху страницы (не alert). id нужен, чтобы одна и та же
+// плашка появлялась на странице только один раз.
+function showPageBanner(id, text) {
+  if (typeof document === "undefined" || !document.body || !document.createElement) return;
+  const domId = "banner-" + id;
+  if (document.getElementById(domId)) return;
+  const div = document.createElement("div");
+  div.id = domId;
+  div.setAttribute("role", "alert");
+  div.style.cssText = "background:#fdecea;color:#611a15;border-bottom:2px solid #d32f2f;padding:10px 16px;text-align:center;font-size:14px";
+  div.textContent = text;
+  document.body.insertBefore(div, document.body.firstChild);
+}
+
 // Защита от «поломки» страницы: превращает < > & " в безопасные символы.
 // Используйте ВСЕГДА, когда вставляете текст из данных в HTML.
 function escapeHtml(text) {
@@ -59,7 +73,8 @@ function escapeHtml(text) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 // Безопасный текст + простая разметка: **жирный** → <b>жирный</b>.
@@ -149,4 +164,6 @@ const CATEGORY_NAMES = {
 document.addEventListener("DOMContentLoaded", function () {
   renderHeader();
   if (typeof validateData === "function") validateData();
+  // Если прогресс был повреждён ещё до загрузки страницы — предупреждаем (раз на страницу)
+  if (typeof showCorruptProgressBanner === "function") showCorruptProgressBanner();
 });

@@ -89,8 +89,12 @@ function gradeOtherMistake(progress, id, quality) {
 
 // Общий вход для обоих видов карточек — этим пользуются lesson.js и words.js,
 // чтобы не разбирать, что за карточка им попалась.
-function gradeReviewItem(progress, item, quality) {
-  if (item.kind === "word") gradeWordCard(progress, item.ref, quality);
+// opts.known — нажата «Уже знаю»: вместо SM-2 ставим слову большой интервал.
+// Это делается здесь, на СВЕЖЕМ progress вызывающего кода (а не на том, что был
+// загружен при показе карточки) — иначе отметка терялась при сохранении.
+function gradeReviewItem(progress, item, quality, opts) {
+  if (item.kind === "word" && opts && opts.known) markWordKnown(progress, item.ref);
+  else if (item.kind === "word") gradeWordCard(progress, item.ref, quality);
   else gradeOtherMistake(progress, item.ref, quality);
 }
 
@@ -187,15 +191,15 @@ function clozeSentence(word) {
 function pickReviewItems(progress, count) {
   const today = todayStr();
   const pool = dueWordKeys(progress).map(function (key) {
-    return { kind: "word", ref: key, due: progress.words[key].due };
+    return { kind: "word", ref: key, due: progress.words[key].due, rnd: Math.random() };
   }).concat(dueOtherMistakeIds(progress).map(function (id) {
     const m = progress.otherMistakes.find(function (x) { return x.id === id; });
-    return { kind: "other", ref: id, due: m.srs.due };
+    return { kind: "other", ref: id, due: m.srs.due, rnd: Math.random() };
   }));
 
   pool.sort(function (a, b) {
     if (a.due !== b.due) return a.due < b.due ? -1 : 1;
-    return Math.random() - 0.5;
+    return a.rnd - b.rnd; // заранее выданный случайный ключ (а не random в сравнении)
   });
 
   return pool.slice(0, count).map(function (item) {
@@ -242,9 +246,8 @@ function renderWordCard(container, progress, item, onDone) {
 
 // «Уже знаю»: сразу помечает слово известным (см. markWordKnown) и
 // переходит к следующей карточке, без обычной оценки.
-// alreadyApplied — SM-2 уже применён внутри markWordKnown, поэтому
-// lesson.js/words.js не должны применять оценку повторно (как и со
-// skippedMissing).
+// Кнопка ничего не меняет сама: она лишь сообщает known: true, а
+// gradeReviewItem(..., { known: true }) применяет отметку на свежем progress.
 function knownButtonHtml() {
   return '<button class="btn known-btn" title="Больше не показывать это слово почти никогда">Уже знаю</button>';
 }
@@ -252,8 +255,7 @@ function bindKnownButton(container, progress, key, onDone) {
   const btn = container.querySelector(".known-btn");
   if (!btn) return;
   btn.addEventListener("click", function () {
-    markWordKnown(progress, key);
-    onDone({ quality: 5, correct: true, alreadyApplied: true });
+    onDone({ quality: 5, correct: true, known: true });
   });
 }
 

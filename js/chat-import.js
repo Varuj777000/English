@@ -197,8 +197,16 @@ function addMyMistake(progress, m, source) {
 
 // Уникальный ID для карточки «Другое» (id + время + немного случайности —
 // этого достаточно для одного пользователя в одном браузере).
+// Счётчик нужен, чтобы при массовом импорте (много карточек за одну миллисекунду)
+// id не совпали; плюс проверяем, что такого id ещё нет.
+let otherMistakeIdCounter = 0;
 function nextOtherMistakeId(progress) {
-  return "om-" + Date.now() + "-" + Math.floor(Math.random() * 10000);
+  let id;
+  do {
+    otherMistakeIdCounter += 1;
+    id = "om-" + Date.now() + "-" + Math.floor(Math.random() * 10000) + "-" + otherMistakeIdCounter;
+  } while (progress.otherMistakes.some(function (m) { return m.id === id; }));
+  return id;
 }
 
 // Удалить карточку «Другое» (используется в настройках)

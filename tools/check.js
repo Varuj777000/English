@@ -274,6 +274,26 @@ report("2. explain у упражнений",
     ", рассказов " + DATA.stories.length + ", тем " + DATA.topics.length);
 })();
 
+// 9. Сохранение: «Уже знаю» доживает до перезагрузки; мусорный прогресс не ломает планировщик
+(function () {
+  const p = [];
+  try {
+    ctx.__r = null;
+    const r = ev("(function(){ const pr = defaultProgress(); const w = DATA.words[0];" +
+      " addWordToReview(pr, w.en); saveProgress(pr);" +
+      " const fresh = loadProgress(); gradeReviewItem(fresh, { kind: 'word', ref: wordKey(w.en) }, 5, { known: true }); saveProgress(fresh);" +
+      " const c = loadProgress().words[wordKey(w.en)]; return { interval: c.interval, known: c.knownByUser, want: RULES.words.knownInterval }; })()");
+    if (r.interval !== r.want || r.known !== true) p.push("«Уже знаю» не сохранилось: interval=" + r.interval + ", knownByUser=" + r.known);
+  } catch (e) { p.push("«Уже знаю»: " + e.message); }
+  try {
+    ev("(function(){ const g = normalizeProgress({ words: null, lessons: {}, otherMistakes: [{}], topics: { x: {} }, settings: 'a' });" +
+      " if (!Array.isArray(g.lessons) || g.otherMistakes.length) throw new Error('типы не починены');" +
+      " if (typeof g.topics.x.priority !== 'number') throw new Error('статистика темы не дополнена');" +
+      " g.level = 'B1'; buildLesson(g, 20); buildWarmup(g); pickReviewItems(g, 10); })()");
+  } catch (e) { p.push("normalizeProgress(мусор) + buildLesson: " + e.message); }
+  report("9. Сохранение и нормализация прогресса", p, "«Уже знаю» сохраняется, мусор не ломает урок");
+})();
+
 const secs = ((Date.now() - t0) / 1000).toFixed(1);
 console.log("\nИТОГО: " + (failed ? failed + " проверок провалено" : "все проверки пройдены") +
   ", предупреждений: " + warned + ", время " + secs + " с" + (QUICK ? " (--quick)" : ""));

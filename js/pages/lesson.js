@@ -202,6 +202,8 @@ function beginLesson(plan, minutes, isWarmup) {
 
   lesson = {
     startedAt: new Date().toISOString(),
+    activeMs: 0,          // накопленное «живое» время (см. tickLesson)
+    lastTick: Date.now(),
     minutes: minutes,
     warmup: !!isWarmup,
     nextLevel: plan.nextLevel,
@@ -287,7 +289,8 @@ function showStoryItem(item) {
 function onStoryDone(item, story, results) {
   const progress = loadProgress();
   applyStoryResults(progress, story, results);
-  saveProgress(progress);
+  // Сначала состояние занятия, потом прогресс (причина — в onAnswered).
+  tickLesson();
   results.forEach(function (r) {
     lesson.results.push({
       kind: "exercise", id: story.id + "#" + r.n, topic: r.topic, storyId: story.id,
@@ -297,6 +300,7 @@ function onStoryDone(item, story, results) {
   delete lesson.storyDraft;
   lesson.index += 1;
   saveLesson();
+  saveProgress(progress);
   showExercise();
 }
 
@@ -417,14 +421,18 @@ function onAnswered(item, ex, result) {
     }
   }
 
-  saveProgress(progress);
-
+  // Порядок важен: СНАЧАЛА двигаем и сохраняем состояние занятия (index+1), и только потом
+  // сохраняем прогресс. Если вкладку закроют между двумя записями, при возобновлении
+  // это же задание не будет засчитано второй раз (в худшем случае один ответ потеряется —
+  // это лучше, чем задвоенная статистика).
+  tickLesson();
   lesson.results.push({
     kind: "exercise", id: ex.id, topic: ex.topic,
     correct: result.correct, answer: result.answer, disputed: result.disputed
   });
   lesson.index += 1;
   saveLesson();
+  saveProgress(progress);
   showExercise();
 }
 
@@ -432,10 +440,12 @@ function onAnswered(item, ex, result) {
 function onReviewAnswered(item, result) {
   const progress = loadProgress();
 
-  // alreadyApplied — оценку уже применили сами (кнопка «Уже знаю»,
-  // см. markWordKnown в srs.js), повторно применять не нужно.
-  if (!result.skippedMissing && !result.alreadyApplied) gradeReviewItem(progress, item, result.quality);
-  recordActivity(progress, { words: 1 });
+  // «Уже знаю» (result.known) обрабатывает сам gradeReviewItem — на этом свежем progress.
+  // Пропущенная карточка (слова уже нет) — это не работа ученика: не оцениваем и не считаем.
+  if (!result.skippedMissing) {
+    gradeReviewItem(progress, item, result.quality, { known: !!result.known });
+    recordActivity(progress, { words: 1 });
+  }
 
   // «Мой ответ тоже верный» на карточке слова — сохраняем, как и у упражнений
   if (result.disputed) {
@@ -447,11 +457,12 @@ function onReviewAnswered(item, result) {
     });
   }
 
-  saveProgress(progress);
-
+  // Сначала состояние занятия, потом прогресс (причина — в onAnswered).
+  tickLesson();
   lesson.results.push({ kind: item.kind, ref: item.ref, correct: result.correct, quality: result.quality });
   lesson.index += 1;
   saveLesson();
+  saveProgress(progress);
   showExercise();
 }
 
@@ -476,7 +487,8 @@ function finishLesson() {
   const exResults = results.filter(function (r) { return r.kind === "exercise"; });
   const reviewResults = results.filter(function (r) { return r.kind !== "exercise"; });
   const correct = exResults.filter(function (r) { return r.correct; }).length;
-  const minutes = Math.max(1, Math.round((Date.now() - Date.parse(lesson.startedAt)) / 60000));
+  tickLesson();
+  const minutes = Math.max(1, Math.round((lesson.activeMs || 0) / 60000));
 
   let autoBackedUp = false;
   if (results.length > 0) {
@@ -617,14 +629,24 @@ function onKeyDown(e) {
 function loadLesson() {
   try {
     const saved = JSON.parse(localStorage.getItem(LESSON_KEY));
-    return saved && Array.isArray(saved.items) ? saved : null;
+    if (!saved || !Array.isArray(saved.items)) return null;
+    saved.lastTick = Date.now(); // возобновили: время простоя не считаем
+    return saved;
   } catch (e) {
     return null;
   }
 }
 
 function saveLesson() {
-  localStorage.setItem(LESSON_KEY, JSON.stringify(lesson));
+  safeSetItem(LESSON_KEY, JSON.stringify(lesson));
+}
+
+// Длительность занятия = сумма «живых» промежутков между ответами, каждый не больше
+// 5 минут (иначе занятие, продолженное на следующий день, показало бы ~1440 минут).
+function tickLesson() {
+  const now = Date.now();
+  lesson.activeMs = (lesson.activeMs || 0) + Math.min(Math.max(now - (lesson.lastTick || now), 0), 5 * 60000);
+  lesson.lastTick = now;
 }
 
 function clearLesson() {

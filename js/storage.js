@@ -134,13 +134,50 @@ function defaultProgress() {
 // Прочитать прогресс. Если его нет или он повреждён — вернуть новый.
 function loadProgress() {
   let saved = null;
+  let text = null;
   try {
-    const text = localStorage.getItem(STORAGE_KEY);
+    text = localStorage.getItem(STORAGE_KEY);
     if (text) saved = JSON.parse(text);
   } catch (e) {
     console.warn("Не удалось прочитать прогресс:", e);
+    // Файл повреждён: прежде чем начать с чистого листа (и перезаписать его при
+    // следующем сохранении), прячем сырую строку под отдельным ключом — один раз в день.
+    if (text) {
+      const copyKey = STORAGE_KEY + "-corrupt-" + todayStr();
+      try {
+        if (localStorage.getItem(copyKey) === null) localStorage.setItem(copyKey, text);
+      } catch (e2) { /* нет места — ничего не поделать */ }
+      window.progressCorruptKey = copyKey;
+      showCorruptProgressBanner();
+    }
   }
   return normalizeProgress(saved);
+}
+
+// Красная плашка о повреждённом прогрессе (рисует showPageBanner из common.js;
+// common.js сам вызывает эту функцию после загрузки страницы).
+function showCorruptProgressBanner() {
+  if (!window.progressCorruptKey || typeof showPageBanner !== "function") return;
+  showPageBanner("corrupt-progress",
+    "Сохранённый прогресс повреждён. Его копия сохранена в браузере под ключом «" + window.progressCorruptKey +
+    "». Восстановите прогресс из резервной копии в «Настройках» (Загрузить прогресс из файла).");
+}
+
+// Запись в localStorage без падения. Возвращает true/false; при ошибке показывает
+// одну плашку на страницу (не alert — он блокирует страницу).
+function safeSetItem(key, value) {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch (e) {
+    console.error(e);
+    if (typeof showPageBanner === "function") {
+      showPageBanner("storage-failed",
+        "Не удалось сохранить данные в браузере: возможно, закончилось место или запрещено хранение. " +
+        "Скачайте резервную копию в «Настройках», пока страница открыта.");
+    }
+    return false;
+  }
 }
 
 // Дополнить объект недостающими полями значениями по умолчанию —
@@ -148,17 +185,68 @@ function loadProgress() {
 // копии (вдруг она сделана более старой версией сайта, где каких-то полей
 // ещё не было).
 function normalizeProgress(saved) {
-  if (!saved || typeof saved !== "object") return defaultProgress();
+  if (!saved || typeof saved !== "object" || Array.isArray(saved)) return defaultProgress();
   const base = defaultProgress();
   const merged = Object.assign(base, saved);
-  merged.settings = Object.assign(defaultProgress().settings, saved.settings || {});
-  merged.streak = Object.assign(defaultProgress().streak, saved.streak || {});
+  merged.settings = Object.assign(defaultProgress().settings, isPlainObject(saved.settings) ? saved.settings : {});
+  merged.streak = Object.assign(defaultProgress().streak, isPlainObject(saved.streak) ? saved.streak : {});
+
+  // Чиним типы КАЖДОГО верхнего поля по образцу defaultProgress(): массив должен быть
+  // массивом, словарь — словарём, число/строка/булево — тем же типом (иначе — значение по умолчанию).
+  const def = defaultProgress();
+  Object.keys(def).forEach(function (key) {
+    if (!sameKind(def[key], merged[key])) merged[key] = def[key];
+  });
+  Object.keys(def.settings).forEach(function (key) {
+    const d = def.settings[key];
+    if (d === null) return; // vocabLevelManual: строка или null — проверяется там, где читается
+    if (!sameKind(d, merged.settings[key])) merged.settings[key] = d;
+  });
+  Object.keys(def.streak).forEach(function (key) {
+    const d = def.streak[key];
+    if (d !== null && !sameKind(d, merged.streak[key])) merged.streak[key] = d;
+  });
+
+  // Битые записи внутри словарей и списков выбрасываем
+  ["topics", "exercises", "words", "verbs", "speaking", "writing", "stories", "texts"].forEach(function (key) {
+    Object.keys(merged[key]).forEach(function (k) {
+      if (!isPlainObject(merged[key][k])) delete merged[key][k];
+    });
+  });
+  ["lessons", "disputed", "customWords", "checkpoints", "imports", "topicSnapshots"].forEach(function (key) {
+    merged[key] = merged[key].filter(isPlainObject);
+  });
+  // Карточка «Другое» без id или без srs ломает очередь повторения — выбрасываем
+  merged.otherMistakes = merged.otherMistakes.filter(function (m) {
+    return isPlainObject(m) && m.id && isPlainObject(m.srs);
+  });
+  // У статистики темы не хватает чисел — дополняем теми же значениями, с которыми тема создаётся
+  Object.keys(merged.topics).forEach(function (id) {
+    const t = merged.topics[id];
+    const fresh = newTopicStats();
+    Object.keys(fresh).forEach(function (k) {
+      if (typeof fresh[k] === "number" && typeof t[k] !== "number") t[k] = fresh[k];
+    });
+  });
   // progress.verbs появился позже остальных полей: в старых копиях его нет (или он не словарь)
   if (!merged.verbs || typeof merged.verbs !== "object" || Array.isArray(merged.verbs)) merged.verbs = {};
   // progress.speaking тоже появился позже: в старых копиях его нет
   if (!merged.speaking || typeof merged.speaking !== "object" || Array.isArray(merged.speaking)) merged.speaking = {};
   if (!merged.writing || typeof merged.writing !== "object" || Array.isArray(merged.writing)) merged.writing = {};
   return merged;
+}
+
+function isPlainObject(x) {
+  return !!x && typeof x === "object" && !Array.isArray(x);
+}
+
+// Тот же ли «вид» у значения, что у образца (массив / словарь / число / строка / булево).
+// Образец null ничего не требует.
+function sameKind(sample, value) {
+  if (sample === null) return true;
+  if (Array.isArray(sample)) return Array.isArray(value);
+  if (typeof sample === "object") return isPlainObject(value);
+  return typeof value === typeof sample && !(typeof value === "number" && isNaN(value));
 }
 
 // Похоже ли это на настоящую резервную копию прогресса (а не случайный
@@ -173,14 +261,7 @@ function looksLikeProgressBackup(obj) {
 
 // Сохранить прогресс. Возвращает true, если получилось.
 function saveProgress(progress) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
-    return true;
-  } catch (e) {
-    alert("Не удалось сохранить прогресс. Возможно, в браузере закончилось место или запрещено хранение данных.");
-    console.error(e);
-    return false;
-  }
+  return safeSetItem(STORAGE_KEY, JSON.stringify(progress));
 }
 
 // Полностью удалить прогресс (кнопка «Начать заново»).
@@ -190,17 +271,20 @@ function resetProgress() {
 
 // Статистика одной темы. Если её ещё нет — создаётся с начальными значениями.
 function getTopicStats(progress, topicId) {
-  if (!progress.topics[topicId]) {
-    progress.topics[topicId] = {
-      priority: RULES.priority.start, // насколько тема «слабая» (0–100)
-      attempts: 0,                    // сколько всего ответов
-      correct: 0,                     // сколько правильных
-      streak: 0,                      // правильных подряд
-      lastSeen: null,                 // дата последнего упражнения
-      lastWrong: null                 // дата последней ошибки
-    };
-  }
+  if (!progress.topics[topicId]) progress.topics[topicId] = newTopicStats();
   return progress.topics[topicId];
+}
+
+// Начальные значения статистики темы (их же использует normalizeProgress для починки)
+function newTopicStats() {
+  return {
+    priority: RULES.priority.start, // насколько тема «слабая» (0–100)
+    attempts: 0,                    // сколько всего ответов
+    correct: 0,                     // сколько правильных
+    streak: 0,                      // правильных подряд
+    lastSeen: null,                 // дата последнего упражнения
+    lastWrong: null                 // дата последней ошибки
+  };
 }
 
 // ---------- Активность и серия дней ----------
@@ -221,6 +305,8 @@ function updateStreak(progress) {
   const today = todayStr();
   const s = progress.streak;
   if (s.lastDay === today) return;
+  // Часы переведены назад (lastDay в «будущем») — серию не трогаем и не сбрасываем
+  if (s.lastDay && daysBetween(s.lastDay, today) < 0) return;
   if (s.lastDay && daysBetween(s.lastDay, today) === 1) s.current += 1; // вчера тоже занимались
   else s.current = 1;                                                   // серия началась заново
   s.lastDay = today;
@@ -231,6 +317,7 @@ function updateStreak(progress) {
 function currentStreak(progress) {
   const s = progress.streak;
   if (!s.lastDay) return 0;
+  // <= 1 включает «будущий» lastDay (часы назад): как и в updateStreak, серия не сбрасывается
   return daysBetween(s.lastDay, todayStr()) <= 1 ? s.current : 0;
 }
 

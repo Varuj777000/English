@@ -69,9 +69,25 @@ function storyTextHtml(story) {
   }).join("");
 }
 
+// Делит текст на предложения: пробелы после . ! ? " перед заглавной буквой или кавычкой.
+// Без lookbehind (?<=...) — он ломает весь скрипт в Safari старше 16.4.
+function splitStorySentences(text) {
+  const parts = [];
+  const re = /\s+(?=[A-Z"])/g;
+  let start = 0, m;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > 0 && /[.!?"]/.test(text.charAt(m.index - 1))) {
+      parts.push(text.slice(start, m.index));
+      start = m.index + m[0].length;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
 // Предложение с пропуском n (остальные пропуски заменяем на «…»)
 function storyGapQuestion(story, n) {
-  const sentences = story.text.join(" ").split(/(?<=[.!?"])\s+(?=[A-Z"])/);
+  const sentences = splitStorySentences(story.text.join(" "));
   const mark = "(" + n + ") ___";
   const found = sentences.filter(function (s) { return s.indexOf(mark) !== -1; })[0] || story.title;
   return found.replace(STORY_GAP_RE, function (m, k) { return Number(k) === Number(n) ? "___" : "…"; });
