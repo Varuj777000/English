@@ -32,7 +32,10 @@ const LISTEN_SLOW_RATE = 0.6;
 //   - любые апострофы (’ ‘ `) считаются одинаковыми;
 //   - сокращения раскрываются: don't = do not, I'm = I am, can't = cannot ...
 //   - he's = he is ИЛИ he has, I'd = I would ИЛИ I had (проверяются оба варианта);
-//   - числа до 20 можно писать цифрами: 7 = seven.
+//   - числа до 20 можно писать цифрами: 7 = seven;
+//   - время 7.30 = 7:30; дефис внутри слова = пробел (well-known = well known);
+//   - 's у имён и существительных («Tom's book») — притяжательное, не is/has,
+//     если следом не стоит явный глагол (см. answerVariants).
 // ---------------------------------------------------------------------
 
 // Однозначные сокращения (порядок важен: can't и won't — раньше общего правила n't)
@@ -55,9 +58,11 @@ const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "sev
 function normalizeAnswer(text) {
   let s = String(text).toLowerCase();
   s = s.replace(/[’‘`´]/g, "'");                 // разные апострофы → '
+  s = s.replace(/\b(\d{1,2})[.:](\d{2})\b/g, "$1:$2"); // время: 7.30 = 7:30 (до удаления знаков)
   s = s.replace(/[.,!?;"«»“”()]/g, " ");          // знаки препинания → пробел
   s = s.replace(/:(?!\d)/g, " ");                 // двоеточие (кроме времени 7:30)
   s = s.replace(/\s[-–—]\s/g, " ");               // тире между словами
+  s = s.replace(/([a-z0-9])-(?=[a-z0-9])/g, "$1 ");  // дефис внутри слова: well-known = well known
   s = s.replace(/\s+/g, " ").trim();
   // Числа 0–20 цифрами → словами
   s = s.replace(/\b(\d{1,2})\b/g, function (m, n) {
@@ -68,14 +73,31 @@ function normalizeAnswer(text) {
   return s.replace(/\s+/g, " ").trim();
 }
 
-// Все варианты прочтения ответа: he's → [he's, he is, he has]
+// Местоимения и слова, после которых 's — почти всегда сокращение (is/has), а не притяжательное
+const S_CONTRACTION_STEMS = ["he", "she", "it", "that", "this", "there", "here", "what", "who", "where", "when",
+  "how", "why", "which", "everyone", "everybody", "everything", "someone", "somebody", "something",
+  "anyone", "anybody", "anything", "nobody", "nothing", "one"];
+// Слова, по которым после существительного/имени видно: 's = is/has, а не притяжательное
+const S_VERB_SIGNALS = ["been", "got", "gone", "not", "never", "always", "just", "already", "a", "an", "the",
+  "very", "so", "too", "in", "at", "on", "from", "going", "still", "really", "quite", "also", "now", "here", "there"];
+
+// Глагол ли следует за 's? (-ing, сигнальное слово или причастие на -ed)
+function isVerbSignal(next) {
+  if (!next) return false;
+  return /^\w{3,}ing$/.test(next) || /^\w{3,}ed$/.test(next) || S_VERB_SIGNALS.indexOf(next) !== -1;
+}
+
+// Все варианты прочтения ответа: he's → [he's, he is, he has].
+// Для имён и существительных («Tom's book») 's раскрывается, только если дальше явно глагол.
 function answerVariants(text) {
   const words = normalizeAnswer(text).split(" ");
   let variants = [[]];
-  words.forEach(function (w) {
+  words.forEach(function (w, i) {
     let options = [w];
     let m = w.match(/^(\w+)'s$/);
-    if (m && m[1] !== "let") options = [w, m[1] + " is", m[1] + " has"];
+    if (m && m[1] !== "let" && (S_CONTRACTION_STEMS.indexOf(m[1]) !== -1 || isVerbSignal(words[i + 1]))) {
+      options = [w, m[1] + " is", m[1] + " has"];
+    }
     m = w.match(/^(\w+)'d$/);
     if (m) options = [w, m[1] + " would", m[1] + " had"];
 

@@ -332,7 +332,7 @@ report("2. explain у упражнений",
     return code.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'\\])\/\/.*$/gm, "$1");
   }
 
-  const dataLists = ["topics", "exercises", "texts", "words", "placement", "checkpoints", "testPassages", "stories", "verbs", "writing", "writingPitfalls", "verbExamples"];
+  const dataLists = ["topics", "exercises", "texts", "words", "placement", "checkpoints", "testPassages", "stories", "verbs", "writing", "writingPitfalls", "verbExamples", "catalogStats"];
   const rows = [];
   const pAll = [];
   Object.keys(manifest.pages).forEach(function (page) {
@@ -410,6 +410,33 @@ report("2. explain у упражнений",
   });
   report("10b/c. Каждая страница на своих данных: validateData, DATA.*, вызываемые функции", pAll, Object.keys(manifest.pages).length + " страниц");
   console.log("  " + rows.join("\n  ") + "\n");
+})();
+
+// 11. Регрессия нормализатора ответов: что обязано приниматься и что обязано отвергаться
+(function () {
+  const isOk = ev("isAnswerCorrect");
+  // [ответ пользователя, эталон]: должно приниматься
+  const accept = [
+    ["He's working", "He is working"], ["He is working", "He's working"],
+    ["She's been there", "She has been there"], ["She has been there", "She's been there"],
+    ["It's late", "It is late"], ["What's that", "What is that"], ["There's a cat", "There is a cat"],
+    ["Let's go", "Let's go"], ["Tom's working", "Tom is working"], ["Tom is working", "Tom's working"],
+    ["Tom's been here", "Tom has been here"], ["Tom's book", "Tom's book"],
+    ["7.30", "7:30"], ["7:30", "7.30"], ["at 7.30.", "at 7:30"],
+    ["well-known", "well known"], ["well known", "well-known"], ["twenty-one", "twenty one"], ["e-mail", "e mail"],
+    ["HELLO, World!", "hello world"], ["I’m here", "I'm here"], ["I'm here", "I am here"], ["I am here", "I'm here"],
+    ["don't go", "do not go"], ["do not go", "don't go"], ["I have 5 cats", "I have five cats"],
+    ["I have five cats", "I have 5 cats"]
+  ];
+  // [ответ пользователя, эталон]: должно отвергаться
+  const reject = [
+    ["Tom is book", "Tom's book"], ["Tom has book", "Tom's book"], ["the dog is bowl", "the dog's bowl"],
+    ["", "Tom's book"], ["   ", "hello"], ["Let us go", "Let's go"], ["7:31", "7:30"], ["email", "e-mail"]
+  ];
+  const p = [];
+  accept.forEach(function (c) { if (!isOk(c[0], [c[1]])) p.push("должно приниматься: «" + c[0] + "» при ответе «" + c[1] + "»"); });
+  reject.forEach(function (c) { if (isOk(c[0], [c[1]])) p.push("должно отвергаться: «" + c[0] + "» при ответе «" + c[1] + "»"); });
+  report("11. Нормализатор ответов (регрессия)", p, accept.length + " принимаются, " + reject.length + " отвергаются");
 })();
 
 const secs = ((Date.now() - t0) / 1000).toFixed(1);

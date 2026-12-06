@@ -8,12 +8,14 @@
 // Меняется ТОЛЬКО текст между <!-- scripts:begin --> и <!-- scripts:end -->.
 // При первом запуске маркеры вставляются вокруг существующего блока
 // <script src> (от первого до последнего); inline-скрипты не трогаются.
+// Перед этим пересобирается data/catalog-stats.js (счётчики главной; в --check устаревший файл = ошибка).
 // К каждому адресу добавляется ?v=<8 hex sha1 содержимого файла>.
 // =====================================================================
 "use strict";
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const vm = require("vm");
 
 const ROOT = path.resolve(__dirname, "..");
 const BEGIN = "<!-- scripts:begin -->";
@@ -59,10 +61,53 @@ function renderPage(manifest, page, html) {
   return lines.slice(0, b).concat(block, lines.slice(e + 1)).join(eol);
 }
 
+// ---- data/catalog-stats.js: счётчики для главной (чтобы она не грузила упражнения и тексты) ----
+const STATS_FILE = "data/catalog-stats.js";
+
+// Текст генерируемого файла; данные читаются в песочнице vm так же, как их грузит страница
+function renderCatalogStats() {
+  const manifest = require("./scripts-manifest.js");
+  const sandbox = {};
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  ["js/data.js"].concat(manifest.groups.topics, manifest.groups.exercises, manifest.groups.texts).forEach(function (f) {
+    new vm.Script(fs.readFileSync(path.join(ROOT, f), "utf8"), { filename: f }).runInContext(sandbox);
+  });
+  const D = sandbox.DATA;
+  const withEx = new Set(D.exercises.map(function (e) { return e.topic; }));
+  const stats = {
+    exercises: D.exercises.length,
+    readingTexts: D.texts.filter(function (t) { return !t.listen; }).length,
+    dialogues: D.texts.filter(function (t) { return t.listen; }).length,
+    topicsWithExercises: D.topics.filter(function (t) { return withEx.has(t.id); }).map(function (t) { return t.id; })
+  };
+  return [
+    "// =====================================================================",
+    "// ГЕНЕРИРУЕТСЯ tools/sync-scripts.js — не править вручную.",
+    "// Счётчики каталога для главной страницы: сколько упражнений, текстов и",
+    "// диалогов, и у каких тем есть упражнения (index.html не грузит сами данные).",
+    "// =====================================================================",
+    "window.DATA.catalogStats = " + JSON.stringify(stats, null, 2) + ";",
+    ""
+  ].join("\n");
+}
+
+// Перезаписывает файл, если он устарел; возвращает true, если он был устаревшим
+function syncCatalogStats(write) {
+  const full = path.join(ROOT, STATS_FILE);
+  const next = renderCatalogStats();
+  const cur = fs.existsSync(full) ? fs.readFileSync(full, "utf8").replace(/\r\n/g, "\n") : null;
+  if (cur === next) return false;
+  if (write) fs.writeFileSync(full, next);
+  return true;
+}
+
 // Возвращает список страниц, которые не совпадают с манифестом (при write=true — исправляет их)
 function sync(write) {
   const manifest = require("./scripts-manifest.js");
   const bad = [];
+  // сначала счётчики: от их содержимого зависит хеш ?v= в html
+  if (syncCatalogStats(write)) bad.push(STATS_FILE);
   Object.keys(manifest.pages).forEach(function (page) {
     const file = path.join(ROOT, page);
     const html = fs.readFileSync(file, "utf8");

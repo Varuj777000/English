@@ -31,6 +31,8 @@ const groups = {
     "data/exercises/listen-b2.js", "data/exercises/listen-c1.js"
   ],
   texts: ["data/reading/texts.js"],
+  // счётчики каталога для главной; ГЕНЕРИРУЕТСЯ tools/sync-scripts.js из topics + exercises + texts
+  catalogStats: ["data/catalog-stats.js"],
   words: [
     "data/words/a1.js", "data/words/a2.js", "data/words/b1.js", "data/words/b2.js", "data/words/c1.js"
   ],
@@ -58,8 +60,8 @@ const pages = {
   // (placement-test.js не нужен: контрольные берут только свои тексты cp-tp-*, validateData это проверяет)
   "checkpoint.html": ["core", "topics", "checkpoints", "base", "js/validate.js", "js/level.js", "js/quiz-run.js", "js/pages/checkpoint.js"],
 
-  // счётчики: темы + упражнения (exercisesOfTopic), тексты (DATA.texts), слова (enrollNewWords, слово дня), глаголы (verbStats)
-  "index.html": ["core", "topics", "exercises", "texts", "words", "verbsList",
+  // счётчики: темы, готовые числа упражнений/текстов (catalogStats вместо самих exercises и texts), слова (enrollNewWords, слово дня), глаголы (verbStats)
+  "index.html": ["core", "topics", "catalogStats", "words", "verbsList",
     "base", "js/validate.js", "js/level.js", "js/words-store.js", "js/srs.js", "js/verbs.js"],
 
   // урок: planner берёт темы, упражнения, тексты и рассказы; srs — слова; итог урока ищет упражнение по id

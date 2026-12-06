@@ -24,6 +24,7 @@ window.DATA = {
   verbs: [],        // неправильные глаголы (раздел «Неправильные глаголы») — data/verbs.js
   writing: [],      // задания «Письмо по шаблону» (план, фразы, проверки) — data/writing.js
   writingPitfalls: [], // типичные ошибки, которые подсвечиваются в письме — data/writing.js
+  catalogStats: {}, // счётчики для главной — data/catalog-stats.js (генерируется tools/sync-scripts.js)
   verbExamples: {}  // предложения к ним для тренировки: inf → [предложение с V2, предложение с V3] — data/verb-examples.js
 };
 
