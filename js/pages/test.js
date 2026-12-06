@@ -2,20 +2,12 @@
 // pages/test.js — стартовый тест уровня и страница результата.
 //
 // Ход теста («прохождение») хранится отдельно от прогресса, под ключом
-// RUN_KEY, чтобы можно было закрыть страницу и продолжить потом:
-//   run = {
-//     startedAt: "2026-10-01T10:00:00.000Z",
-//     flow: ["g-a1-3", "g-a1-1", ...],  // порядок вопросов
-//     index: 5,                          // номер текущего вопроса в flow
-//     answers: { "g-a1-3": { chosen: "Where", correct: true }, ... }
-//   }
+// RUN_KEY, чтобы можно было закрыть страницу и продолжить потом.
+// Общая механика (вопрос, ответ, сохранение, время) — в js/quiz-run.js;
+// формат хода описан там же.
 // =====================================================================
 
 const RUN_KEY = "english-trainer-test-run";
-
-let run = null;         // текущее прохождение (или null)
-let selected = null;    // выбранный вариант в текущем вопросе
-const optionOrder = {}; // перемешанные варианты: чтобы порядок не менялся при перерисовке
 
 // Быстрый поиск вопроса по ID
 const QUESTION_BY_ID = {};
@@ -24,20 +16,28 @@ const QUESTION_BY_ID = {};
 DATA.placement.forEach(function (q) { QUESTION_BY_ID[q.id] = q; });
 DATA.checkpoints.forEach(function (q) { QUESTION_BY_ID[q.id] = q; });
 
-document.addEventListener("DOMContentLoaded", function () {
-  document.getElementById("next-btn").addEventListener("click", function () {
-    if (selected !== null) answerCurrent(selected);
-  });
-  document.getElementById("dont-know-btn").addEventListener("click", function () {
-    answerCurrent(null);
-  });
-  document.getElementById("quit-btn").addEventListener("click", quitRun);
-  document.addEventListener("keydown", onKeyDown);
+const quiz = createQuizRun({
+  runKey: RUN_KEY,
+  questionById: QUESTION_BY_ID,
+  bank: function () { return DATA.placement.concat(DATA.checkpoints); },
+  applyResult: function (progress, result) { applyPlacementResult(progress, result); },
+  showResult: showResult,
+  showIntro: showIntro,
+  quitConfirm: "Прервать тест? Ответы этого прохождения будут удалены.",
+  afterQuit: function () {
+    const progress = loadProgress();
+    if (progress.placement) showResult(progress.placement);
+    else showIntro();
+  }
+});
 
-  run = loadRun();
+document.addEventListener("DOMContentLoaded", function () {
+  quiz.bindControls();
+
+  quiz.run = quiz.load();
   const progress = loadProgress();
 
-  if (run) showIntro();                          // есть незаконченный тест
+  if (quiz.run) showIntro();                          // есть незаконченный тест
   else if (progress.placement) showResult(progress.placement); // тест уже пройден
   else showIntro();                              // первый раз
 });
@@ -45,13 +45,6 @@ document.addEventListener("DOMContentLoaded", function () {
 // ---------------------------------------------------------------------
 // Экраны
 // ---------------------------------------------------------------------
-
-function showView(name) {
-  ["intro", "question", "result"].forEach(function (v) {
-    document.getElementById("view-" + v).classList.toggle("hidden", v !== name);
-  });
-  window.scrollTo(0, 0);
-}
 
 function showIntro() {
   const progress = loadProgress();
@@ -73,12 +66,12 @@ function showIntro() {
 
   // Кнопки
   const box = document.getElementById("intro-buttons");
-  if (run) {
-    const done = answeredCount();
+  if (quiz.run) {
+    const done = quiz.answeredCount();
     box.innerHTML =
-      '<button class="btn btn-primary" id="continue-btn">Продолжить (отвечено ' + done + " из " + plannedCount() + ")</button>" +
+      '<button class="btn btn-primary" id="continue-btn">Продолжить (отвечено ' + done + " из " + quiz.plannedCount() + ")</button>" +
       '<button class="btn" id="restart-btn">Начать заново</button>';
-    document.getElementById("continue-btn").addEventListener("click", showQuestion);
+    document.getElementById("continue-btn").addEventListener("click", quiz.showQuestion);
     document.getElementById("restart-btn").addEventListener("click", function () {
       if (confirm("Начать тест заново? Текущие ответы будут удалены.")) startNewRun();
     });
@@ -87,7 +80,7 @@ function showIntro() {
     document.getElementById("start-btn").addEventListener("click", startNewRun);
   }
 
-  showView("intro");
+  quiz.showScreen("intro");
 }
 
 // ---------------------------------------------------------------------
@@ -150,204 +143,8 @@ function buildRepeatFlow(progress) {
   return flow;
 }
 
-// Выбрать count элементов: сначала случайные «невиденные», потом «виденные».
-function pickPreferUnseen(items, count, isUnseen) {
-  const unseen = shuffle(items.filter(isUnseen));
-  const seen = shuffle(items.filter(function (i) { return !isUnseen(i); }));
-  return unseen.concat(seen).slice(0, count);
-}
-
 function startNewRun() {
-  run = {
-    startedAt: new Date().toISOString(),
-    activeMs: 0, lastTick: Date.now(), // «живое» время, см. tickRun
-    flow: buildFlow(),
-    index: 0,
-    answers: {}
-  };
-  saveRun();
-  showQuestion();
-}
-
-// Текущий вопрос (пропуская уже отвеченные и пропущенные) или null, если вопросы кончились.
-function currentQuestion() {
-  while (run.index < run.flow.length && run.answers[run.flow[run.index]]) {
-    run.index += 1;
-  }
-  return run.index < run.flow.length ? QUESTION_BY_ID[run.flow[run.index]] : null;
-}
-
-function showQuestion() {
-  const q = currentQuestion();
-  if (!q) {
-    finishRun();
-    return;
-  }
-  selected = null;
-
-  // Шапка: раздел, счётчик, полоска прогресса
-  document.getElementById("q-section").textContent = TEST_SECTIONS[q.section];
-  const done = answeredCount();
-  const planned = plannedCount();
-  document.getElementById("q-counter").textContent = "Вопрос " + (done + 1) + " из " + planned;
-  document.getElementById("q-progress").style.width = Math.round(done / planned * 100) + "%";
-
-  // Текст для чтения
-  const passageBox = document.getElementById("q-passage");
-  const passage = q.passage ? DATA.testPassages.find(function (p) { return p.id === q.passage; }) : null;
-  passageBox.innerHTML = passage
-    ? '<div class="card passage"><p class="muted small">Прочитайте текст и ответьте на вопрос.</p>' +
-      passage.text.map(function (p) { return "<p>" + escapeHtml(p) + "</p>"; }).join("") + "</div>"
-    : "";
-
-  // Вопрос и варианты
-  document.getElementById("q-text").innerHTML = questionHtml(q.q);
-  if (!optionOrder[q.id]) optionOrder[q.id] = shuffle(q.options);
-  const options = optionOrder[q.id];
-
-  const box = document.getElementById("q-options");
-  box.innerHTML = options.map(function (opt, i) {
-    return '<button class="option" data-i="' + i + '"><span class="option-key">' + (i + 1) + "</span>" + escapeHtml(opt) + "</button>";
-  }).join("");
-  box.querySelectorAll(".option").forEach(function (btn) {
-    btn.addEventListener("click", function () { selectOption(Number(btn.dataset.i)); });
-  });
-
-  document.getElementById("next-btn").disabled = true;
-  showView("question");
-}
-
-function selectOption(i) {
-  const q = currentQuestion();
-  const options = optionOrder[q.id];
-  if (i < 0 || i >= options.length) return;
-  selected = options[i];
-  document.querySelectorAll("#q-options .option").forEach(function (btn) {
-    btn.classList.toggle("selected", Number(btn.dataset.i) === i);
-  });
-  document.getElementById("next-btn").disabled = false;
-}
-
-// Записать ответ (chosen = null — «Не знаю») и перейти к следующему вопросу.
-function answerCurrent(chosen) {
-  const q = currentQuestion();
-  if (!q) return;
-  run.answers[q.id] = { chosen: chosen, correct: chosen === q.answer };
-  tickRun();
-  checkBlockStop(q);
-  run.index += 1;
-  saveRun();
-  showQuestion();
-}
-
-// Адаптивность: если блок (раздел + уровень) закончен и правильных ответов
-// в нём слишком мало, более сложные вопросы этого раздела пропускаются.
-function checkBlockStop(q) {
-  const block = run.flow.map(function (id) { return QUESTION_BY_ID[id]; }).filter(function (x) {
-    return x.section === q.section && x.level === q.level;
-  });
-  const finished = block.every(function (x) { return run.answers[x.id]; });
-  if (!finished) return;
-
-  const correct = block.filter(function (x) { return run.answers[x.id].correct; }).length;
-  if (correct / block.length >= RULES.placement.stopBlockBelow) return;
-
-  run.flow.forEach(function (id) {
-    const x = QUESTION_BY_ID[id];
-    if (x.section === q.section && levelIndex(x.level) > levelIndex(q.level) && !run.answers[id]) {
-      run.answers[id] = { chosen: null, correct: false, skipped: true };
-    }
-  });
-}
-
-function finishRun() {
-  // Уже применено, но вкладку закрыли/обновили до clearRun — второй раз НЕ применяем,
-  // просто показываем сохранённый результат.
-  if (run.appliedAt && run.appliedResult) {
-    const r = run.appliedResult;
-    clearRun();
-    showResult(r);
-    return;
-  }
-  const result = evaluateTest(DATA.placement.concat(DATA.checkpoints), run.answers);
-  result.minutes = Math.max(1, Math.round((run.activeMs || 0) / 60000));
-  // Вопросы, на которые вы реально ответили (без пропущенных по адаптивности)
-  result.askedIds = Object.keys(run.answers).filter(function (id) { return !run.answers[id].skipped; });
-
-  const progress = loadProgress();
-  applyPlacementResult(progress, result);
-  // Сначала помечаем прохождение как применённое (с результатом), и только потом
-  // сохраняем прогресс: при перезагрузке между записями результат не задвоится.
-  run.appliedAt = Date.now();
-  run.appliedResult = result;
-  saveRun();
-  saveProgress(progress);
-
-  clearRun();
-  showResult(result);
-}
-
-function quitRun() {
-  if (!confirm("Прервать тест? Ответы этого прохождения будут удалены.")) return;
-  clearRun();
-  const progress = loadProgress();
-  if (progress.placement) showResult(progress.placement);
-  else showIntro();
-}
-
-// Клавиатура: 1–4 — выбор, Enter — далее
-function onKeyDown(e) {
-  if (document.getElementById("view-question").classList.contains("hidden")) return;
-  if (e.key >= "1" && e.key <= "9") {
-    selectOption(Number(e.key) - 1);
-  } else if (e.key === "Enter" && selected !== null) {
-    e.preventDefault();
-    answerCurrent(selected);
-  }
-}
-
-// Сколько вопросов уже отвечено (без пропущенных)
-function answeredCount() {
-  return Object.keys(run.answers).filter(function (id) { return !run.answers[id].skipped; }).length;
-}
-
-// Сколько вопросов будет всего (без пропущенных)
-function plannedCount() {
-  return run.flow.filter(function (id) {
-    return !(run.answers[id] && run.answers[id].skipped);
-  }).length;
-}
-
-// ---------- Сохранение прохождения ----------
-
-function loadRun() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(RUN_KEY));
-    if (!saved || !Array.isArray(saved.flow)) return null;
-    // Если после обновления сайта какие-то вопросы исчезли — убираем их
-    saved.flow = saved.flow.filter(function (id) { return QUESTION_BY_ID[id]; });
-    saved.lastTick = Date.now(); // возобновили: время простоя не считаем
-    return saved;
-  } catch (e) {
-    return null;
-  }
-}
-
-function saveRun() {
-  safeSetItem(RUN_KEY, JSON.stringify(run));
-}
-// Длительность = сумма «живых» промежутков между ответами, каждый не больше 5 минут
-// (иначе прохождение, продолженное на следующий день, показало бы ~1440 минут).
-function tickRun() {
-  const now = Date.now();
-  run.activeMs = (run.activeMs || 0) + Math.min(Math.max(now - (run.lastTick || now), 0), 5 * 60000);
-  run.lastTick = now;
-}
-
-
-function clearRun() {
-  localStorage.removeItem(RUN_KEY);
-  run = null;
+  quiz.start(buildFlow());
 }
 
 // ---------------------------------------------------------------------
@@ -421,7 +218,7 @@ function showResult(result) {
   if (mistakes.length) {
     html += '<h2>Разбор ошибок</h2><details class="topic"><summary><span class="topic-title">Показать ошибки (' +
       mistakes.length + ")</span></summary><div class=\"topic-body\">" +
-      mistakes.map(mistakeHtml).join("") + "</div></details>";
+      mistakes.map(function (m) { return quizMistakeHtml(m, QUESTION_BY_ID); }).join("") + "</div></details>";
   }
 
   // Кнопки
@@ -439,20 +236,5 @@ function showResult(result) {
       startNewRun();
     }
   });
-  showView("result");
-}
-
-// Одна ошибка в разборе
-function mistakeHtml(m) {
-  const q = QUESTION_BY_ID[m.id];
-  const topic = findTopic(q.topic);
-  return (
-    '<div class="mistake">' +
-      '<p class="question">' + (q.passage ? '<span class="muted small">(вопрос к тексту) </span>' : "") + questionHtml(q.q) + "</p>" +
-      '<p class="small">Ваш ответ: <span class="wrong">' + (m.chosen === null ? "не знаю" : escapeHtml(m.chosen)) + "</span>" +
-      ' · Правильно: <span class="right">' + escapeHtml(q.answer) + "</span></p>" +
-      (q.explain ? '<p class="small muted">' + escapeHtml(q.explain) + "</p>" : "") +
-      (topic && topic.category !== "reading" ? '<p class="small"><a href="topics.html#' + topic.id + '">Правило: ' + escapeHtml(topic.title) + "</a></p>" : "") +
-    "</div>"
-  );
+  quiz.showScreen("result");
 }

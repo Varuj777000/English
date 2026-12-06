@@ -34,10 +34,10 @@ Data files are JavaScript (`window.DATA.xxx.push(...)`), not JSON, because `fetc
 - `js/rules.js` — every tunable number (priority, status, lesson, nextLevel, checkpoint, placement, words, verbs, speaking, writing, warmup, goals, backup). Also `applyAnswerToTopic()` and `topicStatus()` (`new|weak|normal|mastered`).
 - `js/level.js` — `evaluateTest`, `determineLevel`, `applyPlacementResult`, `applyCheckpointResult`, checkpoint-due calculation, `effectiveVocabLevel(progress)` (`settings.vocabLevelManual` → `progress.vocabLevel` → `progress.level`).
 - `js/planner.js` — `buildLesson`, `buildWarmup`, `arrangeItems`, `isNextLevelUnlocked`, `pickRetryExercise`, `pickMistakeItems`, `pickListenItems`, `pickText`, `pickStory`/`isStoryDue`.
-- `js/srs.js` — SM-2 (`applySm2`), review queue (`pickReviewItems`), card rendering (`renderReviewCard`), `enrollNewWords`, cloze direction.
+- `js/srs.js` — SM-2 (`applySm2`), review queue (`pickReviewItems`), card rendering (`renderReviewCard`), `enrollNewWords`, cloze direction; `applyReviewResult(progress, item, result)` — the one place that records a review answer (grade + activity + dispute), used by lesson and words pages.
 - `js/exercises.js` — renders one exercise and grades answers (`isAnswerCorrect`/`checkExerciseAnswer`: case, punctuation, apostrophes, contractions, spelled numbers 0–20, edit-distance near-miss). The most test-worthy file.
 - `js/validate.js` — `validateData()` (incl. `validateStories`, `validateVerbs`, `validateWritingData`) runs on every page load and shows a red banner on structural errors.
-- `js/common.js` — shared chrome: `NAV_ITEMS`, `renderHeader`, `escapeHtml`/`richText` (`**bold**`), `shuffle`, lookup helpers; runs header and `validateData()` on DOMContentLoaded.
+- `js/common.js` — shared chrome: `NAV_ITEMS`, `renderHeader`, `escapeHtml`/`richText` (`**bold**`), `shuffle`, `pluralRu(n, one, few, many)` (the ONLY Russian plural helper), lookup helpers with lazy indexes (`findTopic`, `exercisesOfTopic` — returns a shared array, never mutate it), `showPageBanner`; runs header and `validateData()` on DOMContentLoaded.
 - `js/speech.js` — pronunciation via `window.speechSynthesis`; `speakButtonHtml()`; one delegated click listener for `.speak-btn`.
 - `js/story.js` — `renderStory`, `storyVerbOf`, `storyAnswerOk`, `applyStoryResults` (the one place that records a finished story).
 - `js/verbs.js` — irregular-verb training logic (`pickVerbSession`, `buildVerbQuestion`, `gradeVerbQuestion`, `wrongForms`, `recordVerbAnswer`).
@@ -45,6 +45,7 @@ Data files are JavaScript (`window.DATA.xxx.push(...)`), not JSON, because `fetc
 - `js/writing.js` — word counting, `checks`, pitfalls, writing progress.
 - `js/chat-import.js` — parses the `chat-import` JSON pasted from a Claude chat (format in README.md and `topics.html`); `addMyMistake`; `buildClaudeText` (shared with writing and `topics.html`).
 - `js/words-store.js` — manual vocabulary: `parseWordList`, `addCustomWord`.
+- `js/quiz-run.js` — `createQuizRun(cfg)`: shared engine of the placement test and checkpoint (screens, answering, adaptive block stop, resume, active time, `appliedAt` double-apply guard); `test.js`/`checkpoint.js` keep only their flow building, result application and rendering.
 - `js/chart.js` — hand-built inline SVG level chart (CSS classes use theme custom properties).
 - `css/style.css` — single stylesheet; theme colors are custom properties on `:root` with a `prefers-color-scheme: dark` block; system fonts only.
 

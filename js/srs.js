@@ -98,6 +98,29 @@ function gradeReviewItem(progress, item, quality, opts) {
   else gradeOtherMistake(progress, item.ref, quality);
 }
 
+// Применить итог карточки (то, что вернул renderReviewCard) к прогрессу:
+// оценка SM-2, активность дня, спор «Мой ответ тоже верный».
+// Общий кусок для урока и страницы «Слова». progress должен быть СВЕЖИМ —
+// его загружает и потом сохраняет сам вызывающий обработчик.
+function applyReviewResult(progress, item, result) {
+  // «Уже знаю» (result.known) обрабатывает сам gradeReviewItem — на этом progress.
+  // Пропущенная карточка (слова уже нет) — это не работа ученика: не оцениваем и не считаем.
+  if (!result.skippedMissing) {
+    gradeReviewItem(progress, item, result.quality, { known: !!result.known });
+    recordActivity(progress, { words: 1 });
+  }
+
+  // «Мой ответ тоже верный» на карточке слова — сохраняем, как и у упражнений
+  if (result.disputed) {
+    const word = wordByKey(progress, item.ref);
+    progress.disputed.push({
+      kind: "word", ref: item.ref,
+      wordEn: word ? word.en : item.ref, wordRu: word ? word.ru : "",
+      answer: result.answer, date: todayStr()
+    });
+  }
+}
+
 // ---------------------------------------------------------------------
 // Пополнение очереди словами из встроенного словаря (data/words/*.js)
 //

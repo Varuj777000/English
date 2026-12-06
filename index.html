@@ -109,22 +109,15 @@
   <script src="data/verbs.js?v=9744cace"></script>
   <script src="js/storage.js?v=f703bd84"></script>
   <script src="js/rules.js?v=6a9afc14"></script>
-  <script src="js/common.js?v=26349f77"></script>
+  <script src="js/common.js?v=9978a9de"></script>
   <script src="js/validate.js?v=8a8b9381"></script>
   <script src="js/level.js?v=b66ef22c"></script>
-  <script src="js/words-store.js?v=a37cd742"></script>
-  <script src="js/srs.js?v=e4f2af3c"></script>
-  <script src="js/verbs.js?v=6a8a868d"></script>
+  <script src="js/words-store.js?v=a5f98bb2"></script>
+  <script src="js/srs.js?v=fcabeb8f"></script>
+  <script src="js/verbs.js?v=496c05d1"></script>
   <!-- scripts:end -->
   <script>
     // Показываем, сколько контента загружено
-    // Склонение по числу: 1 слово, 2 слова, 5 слов
-    function pluralRu(n, one, few, many) {
-      const m10 = n % 10, m100 = n % 100;
-      if (m10 === 1 && m100 !== 11) return one;
-      if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-      return many;
-    }
     document.addEventListener("DOMContentLoaded", function () {
       const withExercises = DATA.topics.filter(function (t) {
         return exercisesOfTopic(t.id).length > 0;
@@ -138,9 +131,11 @@
       ];
       // Уровень или приглашение пройти тест
       const progress = loadProgress();
+      // Единственная запись на этой странице: дневная порция новых слов попадает
+      // в очередь повторения (enrollNewWords меняет progress) — и сохраняется.
       if (enrollNewWords(progress) > 0) saveProgress(progress);
 
-      // ---- Главный экран (только чтение данных, прогресс не меняется) ----
+      // ---- Главный экран (дальше progress только читается) ----
       const heroToday = progress.activity[todayStr()];
       // Задания дня = упражнения + карточки слов — так же считается и серия (см. recordActivity в storage.js)
       const heroDone = heroToday ? heroToday.exercises + (heroToday.words || 0) : 0;
@@ -153,7 +148,7 @@
         heroDone >= heroGoal ? "Цель выполнена" : "Ещё " + (heroGoal - heroDone) + " до цели";
       document.getElementById("ring-p").style.strokeDashoffset = String(213.6 * (1 - Math.min(heroDone / heroGoal, 1)));
       const heroStreak = currentStreak(progress);
-      document.getElementById("sticker-streak").textContent = "Серия " + heroStreak + " " + dayWord(heroStreak);
+      document.getElementById("sticker-streak").textContent = "Серия " + heroStreak + " " + pluralRu(heroStreak, "день", "дня", "дней");
       document.getElementById("sticker-due").textContent = "Слов на повторение: " + dueWordKeys(progress).length;
       // Цель недели: сколько дней (пн–вс) вы занимались, из RULES.goals.weeklyDays.
       // День засчитывается по тому же правилу, что и для серии: заданий не меньше RULES.lesson.streakMinExercises.
@@ -311,7 +306,7 @@
         '<div class="notice' + (verbInfo.due > 0 ? " warn" : "") + '">' +
         '<a href="verbs.html"><b>Неправильные глаголы</b></a> — выучено ' + verbInfo.learned + " из " + verbInfo.total + "." +
         (verbInfo.due > 0
-          ? " К повторению сегодня: <b>" + verbInfo.due + "</b> " + verbWord(verbInfo.due) + '. <a href="verbs.html">Повторить</a>'
+          ? " К повторению сегодня: <b>" + verbInfo.due + "</b> " + pluralRu(verbInfo.due, "глагол", "глагола", "глаголов") + '. <a href="verbs.html">Повторить</a>'
           : "") +
         "</div>";
 

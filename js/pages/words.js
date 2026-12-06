@@ -191,7 +191,7 @@ function renderReviewBox() {
   if (due > 0) {
     box.innerHTML =
       '<div class="card"><h3>Повторение</h3>' +
-      "<p>На сегодня: <b>" + due + "</b> " + cardWord(due) + ".</p>" +
+      "<p>На сегодня: <b>" + due + "</b> " + pluralRu(due, "карточка", "карточки", "карточек") + ".</p>" +
       '<button class="btn btn-primary" id="start-review-btn">Повторить</button></div>';
     document.getElementById("start-review-btn").addEventListener("click", startReview);
   } else if (Object.keys(progress.words).length > 0) {
@@ -233,21 +233,7 @@ function showReviewCard() {
 
 function onReviewAnswered(item, result) {
   const progress = loadProgress();
-  // «Уже знаю» (result.known) обрабатывает сам gradeReviewItem — на этом свежем progress.
-  // Пропущенная карточка — не работа ученика: не оцениваем и не считаем активность.
-  if (!result.skippedMissing) {
-    gradeReviewItem(progress, item, result.quality, { known: !!result.known });
-    recordActivity(progress, { words: 1 });
-  }
-
-  if (result.disputed) {
-    const word = wordByKey(progress, item.ref);
-    progress.disputed.push({
-      kind: "word", ref: item.ref,
-      wordEn: word ? word.en : item.ref, wordRu: word ? word.ru : "",
-      answer: result.answer, date: todayStr()
-    });
-  }
+  applyReviewResult(progress, item, result);
 
   saveProgress(progress);
 
@@ -309,24 +295,6 @@ function showReviewView(name) {
     document.getElementById(id).classList.toggle("hidden", v !== name);
   });
   window.scrollTo(0, 0);
-}
-
-// 1 слово, 2 слова, 5 слов
-function wordWord(n) {
-  const n10 = n % 10;
-  const n100 = n % 100;
-  if (n10 === 1 && n100 !== 11) return "слово";
-  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return "слова";
-  return "слов";
-}
-
-// 1 карточка, 2 карточки, 5 карточек
-function cardWord(n) {
-  const n10 = n % 10;
-  const n100 = n % 100;
-  if (n10 === 1 && n100 !== 11) return "карточка";
-  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return "карточки";
-  return "карточек";
 }
 
 // ---------- Помощник ----------

@@ -142,15 +142,6 @@ function recordVerbAnswer(progress, v, correct, answer, disputed) {
   }
 }
 
-// 1 глагол, 2 глагола, 5 глаголов
-function verbWord(n) {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return "глагол";
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return "глагола";
-  return "глаголов";
-}
-
 // «go – went – gone» (варианты через «/»)
 function verbFormsText(v) {
   return v.inf + " – " + v.past.join(" / ") + " – " + v.pp.join(" / ");

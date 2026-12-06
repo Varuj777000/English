@@ -56,7 +56,7 @@ const groups = {
 const pages = {
   // темы (findTopic), вопросы тестов (DATA.checkpoints, DATA.testPassages), level.js перебирает DATA.topics
   // (placement-test.js не нужен: контрольные берут только свои тексты cp-tp-*, validateData это проверяет)
-  "checkpoint.html": ["core", "topics", "checkpoints", "base", "js/validate.js", "js/level.js", "js/pages/checkpoint.js"],
+  "checkpoint.html": ["core", "topics", "checkpoints", "base", "js/validate.js", "js/level.js", "js/quiz-run.js", "js/pages/checkpoint.js"],
 
   // счётчики: темы + упражнения (exercisesOfTopic), тексты (DATA.texts), слова (enrollNewWords, слово дня), глаголы (verbStats)
   "index.html": ["core", "topics", "exercises", "texts", "words", "verbsList",
@@ -90,7 +90,7 @@ const pages = {
     "js/pages/stories.js"],
 
   // стартовый тест: DATA.placement, DATA.checkpoints (повторный тест), DATA.testPassages, темы
-  "test.html": ["core", "topics", "tests", "base", "js/validate.js", "js/level.js", "js/pages/test.js"],
+  "test.html": ["core", "topics", "tests", "base", "js/validate.js", "js/level.js", "js/quiz-run.js", "js/pages/test.js"],
 
   // счётчики упражнений и вопросов к текстам по темам; buildClaudeText — темы
   "topics.html": ["core", "topics", "exercises", "texts",
@@ -101,7 +101,7 @@ const pages = {
     "base", "js/speech.js", "js/validate.js", "js/exercises.js", "js/srs.js", "js/verbs.js",
     "js/pages/verbs.js", "js/pages/verbs-train.js"],
 
-  // слова (allWords, enrollNewWords); темы не нужны — карточки «Мои ошибки» их не показывают
+  // слова (DATA.words: enrollNewWords, wordByKey); темы не нужны — карточки «Мои ошибки» их не показывают
   "words.html": ["core", "words",
     "base", "js/speech.js", "js/validate.js", "js/level.js", "js/exercises.js", "js/words-store.js",
     "js/srs.js", "js/pages/words.js"],

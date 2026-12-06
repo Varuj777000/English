@@ -91,7 +91,7 @@ function renderTrainSetup() {
         ? '<div class="notice">В этой выборке пока нет глаголов' + (train.source === "weak" ? " — слабых нет, вы молодец!" : "") + ". Выберите другой источник.</div>"
         : "") +
       '<div class="btn-row"><button type="button" class="btn btn-primary" id="tr-start"' + (pool.length === 0 ? " disabled" : "") + ">" +
-        "Начать (" + wanted + " " + verbWord(wanted) + ")</button></div>" +
+        "Начать (" + wanted + " " + pluralRu(wanted, "глагол", "глагола", "глаголов") + ")</button></div>" +
     "</div>";
 
   bindChips("tr-count", function (k) { train.count = k; });

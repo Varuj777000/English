@@ -268,7 +268,7 @@ function renderAutoBackup() {
   const last = loadProgress().lastBackupDate;
   document.getElementById("auto-backup-note").textContent = on
     ? "В конце занятия сайт сам скачает файл, если с прошлой копии прошло " + RULES.backup.autoEveryDays + " " +
-      dayWord(RULES.backup.autoEveryDays) + " и больше. Файл появится в папке «Загрузки» вашего браузера." +
+      pluralRu(RULES.backup.autoEveryDays, "день", "дня", "дней") + " и больше. Файл появится в папке «Загрузки» вашего браузера." +
       (last ? " Последняя копия: " + formatDate(last) + "." : " Копий пока не было.")
     : "Автокопия выключена. Скачивайте файл вручную кнопкой выше." + (last ? " Последняя копия: " + formatDate(last) + "." : "");
 }

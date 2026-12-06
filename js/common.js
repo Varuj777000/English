@@ -124,12 +124,12 @@ function barClass(p) {
   return "low";
 }
 
-// Склонение слова «день»: 1 день, 2 дня, 5 дней
-function dayWord(n) {
+// Склонение по числу: pluralRu(1, "день", "дня", "дней") → день; 2 → дня; 5 → дней
+function pluralRu(n, one, few, many) {
   const n10 = n % 10, n100 = n % 100;
-  if (n10 === 1 && n100 !== 11) return "день";
-  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return "дня";
-  return "дней";
+  if (n10 === 1 && n100 !== 11) return one;
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return few;
+  return many;
 }
 
 // Найти тему по ID (или undefined, если такой нет).

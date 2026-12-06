@@ -274,7 +274,6 @@ main {
 
 .muted { color: var(--muted); }
 .small { font-size: 0.88rem; }
-.center { text-align: center; }
 .hidden { display: none !important; }
 
 /* ---------- Шапка и меню (плавающая «таблетка») ---------- */
@@ -786,7 +785,6 @@ details.rule[open] { background: var(--primary-soft); border-color: transparent;
 
 /* ---------- Страница прогресса: карточка уровня, темы ---------- */
 
-.level-hero .badge.small-badge { font-size: 1rem; padding: 4px 14px; }
 .topics-breakdown { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
 .topics-breakdown .chip { cursor: default; }
 .topics-breakdown .chip:hover { transform: none; background: var(--surface); }
@@ -939,6 +937,7 @@ input[type="text"].gap-input.dup { border-color: var(--bad); background: var(--b
 .vq-forms { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 1.15rem; }
 
 @media (prefers-reduced-motion: reduce) {
+  /* одно правило гасит все анимации, в том числе пульсацию .rec-btn.recording */
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
@@ -970,7 +969,6 @@ input[type="text"].gap-input.dup { border-color: var(--bad); background: var(--b
 .rec-btn.recording { background: var(--bad); border-color: var(--bad); color: #fff; animation: sp-pulse 1.2s ease-in-out infinite; }
 .sp-blur { filter: blur(8px); user-select: none; }
 @keyframes sp-pulse { 50% { opacity: 0.7; } }
-@media (prefers-reduced-motion: reduce) { .rec-btn.recording { animation: none; } }
 
 /* ---------- Письмо (writing.html) ---------- */
 .wr-task { display: block; text-decoration: none; color: inherit; }

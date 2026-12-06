@@ -108,7 +108,7 @@ function showStart() {
     RULES.warmup.minutes + " мин</button></div>" +
     '<p class="muted small" id="warmup-note" style="margin:8px 0 0">' +
     (warmupCount
-      ? "Разминка: " + warmupCount + " " + cardWord(warmupCount) + " на повторение, без новых тем."
+      ? "Разминка: " + warmupCount + " " + pluralRu(warmupCount, "карточка", "карточки", "карточек") + " на повторение, без новых тем."
       : "Разминка: сегодня повторять нечего.") + "</p></div>";
 
   const view = document.getElementById("view-start");
@@ -442,22 +442,7 @@ function onAnswered(item, ex, result) {
 function onReviewAnswered(item, result) {
   const progress = loadProgress();
 
-  // «Уже знаю» (result.known) обрабатывает сам gradeReviewItem — на этом свежем progress.
-  // Пропущенная карточка (слова уже нет) — это не работа ученика: не оцениваем и не считаем.
-  if (!result.skippedMissing) {
-    gradeReviewItem(progress, item, result.quality, { known: !!result.known });
-    recordActivity(progress, { words: 1 });
-  }
-
-  // «Мой ответ тоже верный» на карточке слова — сохраняем, как и у упражнений
-  if (result.disputed) {
-    const word = wordByKey(progress, item.ref);
-    progress.disputed.push({
-      kind: "word", ref: item.ref,
-      wordEn: word ? word.en : item.ref, wordRu: word ? word.ru : "",
-      answer: result.answer, date: todayStr()
-    });
-  }
+  applyReviewResult(progress, item, result);
 
   // Сначала состояние занятия, потом прогресс (причина — в onAnswered).
   tickLesson();
@@ -522,7 +507,7 @@ function showFinish(done, progress, correct, minutes) {
     (total ? stat(correct + " / " + total, "правильных ответов (" + pct + "%)") : "") +
     (reviewResults.length ? stat(String(reviewResults.length), "карточек повторено") : "") +
     stat(minutes + " мин", "время занятия") +
-    stat(streak, dayWord(streak) + " подряд") +
+    stat(streak, pluralRu(streak, "день", "дня", "дней") + " подряд") +
     "</div>";
 
   html += hardAndTomorrowHtml(done, progress);
@@ -579,7 +564,7 @@ function showFinish(done, progress, correct, minutes) {
   if (scheduled) {
     const steps = RULES.lesson.mistakeIntervals;
     html += '<div class="notice">Ошибок, которые вернутся на повторение: <b>' + scheduled +
-      "</b> — через " + steps.join(", ") + " " + dayWord(steps[steps.length - 1]) + ".</div>";
+      "</b> — через " + steps.join(", ") + " " + pluralRu(steps[steps.length - 1], "день", "дня", "дней") + ".</div>";
   }
 
   const disputed = results.filter(function (r) { return r.disputed; });
@@ -873,30 +858,9 @@ function hardAndTomorrowHtml(done, progress) {
   }
   html += "</div>";
 
-  html += '<div class="notice">Завтра в очереди: <b>' + wordsTomorrow + "</b> " + wordsWord(wordsTomorrow) +
-    (mistakesTomorrow ? " и <b>" + mistakesTomorrow + "</b> " + exercisesWord(mistakesTomorrow) + " с ошибками" : "") + ".</div>";
+  html += '<div class="notice">Завтра в очереди: <b>' + wordsTomorrow + "</b> " + pluralRu(wordsTomorrow, "слово", "слова", "слов") +
+    (mistakesTomorrow ? " и <b>" + mistakesTomorrow + "</b> " + pluralRu(mistakesTomorrow, "упражнение", "упражнения", "упражнений") + " с ошибками" : "") + ".</div>";
   return html;
-}
-
-function wordsWord(n) {
-  const n10 = n % 10, n100 = n % 100;
-  if (n10 === 1 && n100 !== 11) return "слово";
-  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return "слова";
-  return "слов";
-}
-
-function exercisesWord(n) {
-  const n10 = n % 10, n100 = n % 100;
-  if (n10 === 1 && n100 !== 11) return "упражнение";
-  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return "упражнения";
-  return "упражнений";
-}
-
-function cardWord(n) {
-  const n10 = n % 10, n100 = n % 100;
-  if (n10 === 1 && n100 !== 11) return "карточка";
-  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return "карточки";
-  return "карточек";
 }
 
 

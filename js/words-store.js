@@ -20,11 +20,6 @@ function wordKey(en) {
     .trim();
 }
 
-// Все слова: встроенные (из data/words) + свои.
-function allWords(progress) {
-  return DATA.words.concat(progress.customWords);
-}
-
 // Встроенные слова по ключу — строится при первом обращении (перестраивается, если
 // длина DATA.words изменилась). При дубликатах ключа остаётся первое, как у find().
 const WORD_INDEX = { count: -1, map: null };
@@ -46,7 +41,7 @@ function findWord(progress, en) {
 }
 
 // То же самое, но по уже готовому ключу (используется в повторении слов).
-// Встроенные идут раньше своих — как и в allWords(). Своих мало: ищем по ним линейно.
+// Встроенные идут раньше своих. Своих мало: ищем по ним линейно.
 function wordByKey(progress, key) {
   const builtin = builtinWordByKey(key);
   if (builtin) return builtin;

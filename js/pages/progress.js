@@ -84,10 +84,10 @@ function activitySectionHtml(progress) {
   return (
     "<h2>Занятия</h2>" +
     '<div class="grid">' +
-      stat(currentStreak(progress), dayWord(currentStreak(progress)) + " подряд сейчас") +
-      stat(progress.streak.best, dayWord(progress.streak.best) + " — лучшая серия") +
+      stat(currentStreak(progress), pluralRu(currentStreak(progress), "день", "дня", "дней") + " подряд сейчас") +
+      stat(progress.streak.best, pluralRu(progress.streak.best, "день", "дня", "дней") + " — лучшая серия") +
       stat(totalLessons, pluralRu(totalLessons, "занятие пройдено", "занятия пройдено", "занятий пройдено")) +
-      stat(daysActive, dayWord(daysActive) + " с занятиями") +
+      stat(daysActive, pluralRu(daysActive, "день", "дня", "дней") + " с занятиями") +
       stat(totalExercises, pluralRu(totalExercises, "упражнение сделано", "упражнения сделано", "упражнений сделано")) +
       stat(accuracy + "%", "точность ответов") +
     "</div>"
@@ -202,7 +202,7 @@ function wordsSectionHtml(progress) {
     "<h2>Слова</h2>" +
     '<div class="grid">' +
       stat(total, "слов в повторении") +
-      stat(learned, "выучено (интервал ≥ " + RULES.words.masteredInterval + " " + dayWord(RULES.words.masteredInterval) + ")") +
+      stat(learned, "выучено (интервал ≥ " + RULES.words.masteredInterval + " " + pluralRu(RULES.words.masteredInterval, "день", "дня", "дней") + ")") +
       stat(custom, "добавлено вами") +
     "</div>" +
     (total === 0 ? '<p class="muted small">Слова ещё не добавлены — загляните на <a href="words.html">страницу «Слова»</a>.</p>' : "")
@@ -274,12 +274,4 @@ function checkpointsSectionHtml(progress) {
 
 function stat(value, label) {
   return '<div class="stat"><div class="value">' + value + '</div><div class="label">' + label + "</div></div>";
-}
-
-// Склонение по числу: 1 занятие, 2 занятия, 5 занятий
-function pluralRu(n, one, few, many) {
-  const n10 = n % 10, n100 = n % 100;
-  if (n10 === 1 && n100 !== 11) return one;
-  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return few;
-  return many;
 }
