@@ -233,8 +233,12 @@ function resolveItem(item) {
 }
 
 function showExercise() {
+  // Прогресс читаем ОДИН раз на показ задания (вызывается сразу после сохранения, так что он
+  // свежий) и отдаём вниз только для чтения. Любой обработчик, который СОХРАНЯЕТ, по-прежнему
+  // сам читает прогресс заново в начале (onAnswered, onReviewAnswered…).
+  const progress = loadProgress();
   // Пропускаем пункты, которых больше нет в данных (например, после обновления сайта)
-  while (lesson.index < lesson.items.length && !itemExists(lesson.items[lesson.index])) lesson.index += 1;
+  while (lesson.index < lesson.items.length && !itemExists(lesson.items[lesson.index], progress)) lesson.index += 1;
   if (lesson.index >= lesson.items.length) {
     finishLesson();
     return;
@@ -246,22 +250,21 @@ function showExercise() {
   document.getElementById("ex-progress").style.width = Math.round(lesson.index / lesson.items.length * 100) + "%";
 
   if (item.kind === "word" || item.kind === "other") {
-    showReviewCard(item);
+    showReviewCard(item, progress);
   } else if (item.kind === "story") {
     showStoryItem(item);
   } else {
-    showExerciseItem(item);
+    showExerciseItem(item, progress);
   }
   showView("exercise");
 }
 
 // ----- Карточка слова или ошибки из чата («Другое») -----
-function showReviewCard(item) {
+function showReviewCard(item, progress) {
   document.getElementById("ex-topic").textContent = item.kind === "word" ? "Повторение слов" : "Работа над ошибками";
   document.getElementById("ex-rule").innerHTML = "";
   document.getElementById("ex-passage").innerHTML = "";
 
-  const progress = loadProgress();
   renderReviewCard(document.getElementById("ex-card"), progress, item, function (result) {
     onReviewAnswered(item, result);
   });
@@ -305,7 +308,7 @@ function onStoryDone(item, story, results) {
 }
 
 // ----- Грамматическое упражнение или вопрос к тексту -----
-function showExerciseItem(item) {
+function showExerciseItem(item, progress) {
   const ex = resolveItem(item);
   const topic = findTopic(ex.topic);
 
@@ -319,7 +322,7 @@ function showExerciseItem(item) {
   const prev = prevItem && !prevIsReview ? resolveItem(prevItem) : null;
   const ruleBox = document.getElementById("ex-rule");
   if (topic.category !== "reading") {
-    const stats = loadProgress().topics[topic.id];
+    const stats = progress.topics[topic.id];
     const isNew = !stats || stats.attempts === 0;
     const blockStart = !prev || prev.topic !== topic.id;
     ruleBox.innerHTML =
@@ -351,13 +354,12 @@ function showExerciseItem(item) {
   });
 }
 
-function itemExists(item) {
+function itemExists(item, progress) {
   if (item.kind === "word") {
-    const p = loadProgress();
-    return !!p.words[item.ref] && !!wordByKey(p, item.ref);
+    return !!progress.words[item.ref] && !!wordByKey(progress, item.ref);
   }
   if (item.kind === "other") {
-    return loadProgress().otherMistakes.some(function (m) { return m.id === item.ref; });
+    return progress.otherMistakes.some(function (m) { return m.id === item.ref; });
   }
   if (item.kind === "reading") {
     return TEXT_BY_ID[item.textId] && TEXT_BY_ID[item.textId].questions[item.qi];

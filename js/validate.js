@@ -14,6 +14,9 @@ const EXERCISE_TYPES = ["choice", "fill", "fix", "translate", "listen"];
 function validateData() {
   const errors = [];
   const topicIds = new Set();
+  // Страница может грузить не все данные (см. tools/scripts-manifest.js): проверки ссылок
+  // и покрытия пропускаются, если коллекция, на которую они ссылаются, пуста.
+  // Полная проверка идёт в tools/check.js, где загружено всё.
 
   // ---------- Темы ----------
   DATA.topics.forEach(function (t, i) {
@@ -34,7 +37,7 @@ function validateData() {
     if (!e.id) errors.push(where + ": нет id");
     if (exerciseIds.has(e.id)) errors.push(where + ": такой id уже есть");
     exerciseIds.add(e.id);
-    if (!topicIds.has(e.topic)) errors.push(where + ": тема «" + e.topic + "» не найдена в topics.js");
+    if (topicIds.size > 0 && !topicIds.has(e.topic)) errors.push(where + ": тема «" + e.topic + "» не найдена в topics.js");
     checkQuestion(e, where, errors);
   });
 
@@ -54,13 +57,13 @@ function validateData() {
   });
 
   // ---------- Мини-рассказы ----------
-  validateStories(errors, topicIds);
+  validateStories(errors, topicIds.size > 0 ? topicIds : null);
 
   // ---------- Неправильные глаголы ----------
   validateVerbs(errors);
 
   // ---------- Письмо по шаблону ----------
-  validateWritingData(errors, topicIds);
+  validateWritingData(errors, topicIds.size > 0 ? topicIds : null);
 
   // ---------- Слова ----------
   const wordKeys = new Set();
@@ -83,11 +86,11 @@ function validateData() {
       if (!q.id) errors.push(where + ": нет id");
       if (ids.has(q.id)) errors.push(where + ": такой id уже есть");
       ids.add(q.id);
-      if (!topicIds.has(q.topic)) errors.push(where + ": тема «" + q.topic + "» не найдена");
+      if (topicIds.size > 0 && !topicIds.has(q.topic)) errors.push(where + ": тема «" + q.topic + "» не найдена");
       if (LEVELS.indexOf(q.level) === -1) errors.push(where + ": неизвестный уровень «" + q.level + "»");
       if (!TEST_SECTIONS[q.section]) errors.push(where + ": неизвестный раздел «" + q.section + "»");
       if (q.type !== "choice") errors.push(where + ": в тестах используется только тип choice");
-      if (q.passage && !passageIds.has(q.passage)) errors.push(where + ": текст «" + q.passage + "» не найден в testPassages");
+      if (q.passage && passageIds.size > 0 && !passageIds.has(q.passage)) errors.push(where + ": текст «" + q.passage + "» не найден в testPassages");
       if (q.section === "reading" && !q.passage) errors.push(where + ": у вопроса на чтение нужен passage");
       checkQuestion(q, where, errors);
     });
@@ -149,7 +152,7 @@ function validateWritingData(errors, topicIds) {
     if (!t.title || !t.prompt) errors.push(w + ": нужны title и prompt");
     if (!(t.minWords > 0) || !(t.maxWords >= t.minWords)) errors.push(w + ": minWords/maxWords заданы неверно");
     (t.topics || []).forEach(function (id) {
-      if (!topicIds.has(id)) errors.push(w + ": тема «" + id + "» не найдена");
+      if (topicIds && !topicIds.has(id)) errors.push(w + ": тема «" + id + "» не найдена");
     });
     if (!Array.isArray(t.steps) || t.steps.length === 0) errors.push(w + ": нет плана (steps)");
     (t.steps || []).forEach(function (s, j) { if (!s.title || !s.hint) errors.push(w + ", шаг " + (j + 1) + ": нужны title и hint"); });
@@ -217,7 +220,7 @@ function validateStories(errors, topicIds) {
       if (g.n !== k + 1) errors.push(gw + ": номер должен быть " + (k + 1));
       if (!verbs.has(g.verb)) errors.push(gw + ": глагола «" + g.verb + "» нет в рамке");
       used[g.verb] = (used[g.verb] || 0) + 1;
-      if (!topicIds.has(g.topic)) errors.push(gw + ": тема «" + g.topic + "» не найдена в topics.js");
+      if (topicIds && !topicIds.has(g.topic)) errors.push(gw + ": тема «" + g.topic + "» не найдена в topics.js");
       if (!Array.isArray(g.answers) || g.answers.length === 0) { errors.push(gw + ": нет answers"); return; }
       g.answers.forEach(function (a) {
         const last = String(a).trim().toLowerCase().split(/\s+/).pop();
@@ -237,6 +240,7 @@ function validateStories(errors, topicIds) {
 function validateVerbs(errors) {
   const seen = new Set();
   const examples = DATA.verbExamples || {};
+  const hasExamples = Object.keys(examples).length > 0;
 
   (DATA.verbs || []).forEach(function (v, i) {
     const where = "Глагол «" + (v.inf || "#" + (i + 1)) + "»";
@@ -254,8 +258,9 @@ function validateVerbs(errors) {
     if (!VERB_GROUPS[v.group]) errors.push(where + ": неизвестная группа «" + v.group + "» (см. VERB_GROUPS в js/data.js)");
 
     const ex = examples[v.inf];
-    if (!ex) errors.push(where + ": нет предложений в data/verb-examples.js");
-    else {
+    if (!ex) {
+      if (hasExamples) errors.push(where + ": нет предложений в data/verb-examples.js"); // без файла примеров (главная) — не ошибка
+    } else {
       if (!Array.isArray(ex) || ex.length < 2) errors.push(where + ": в verb-examples.js нужно два предложения (V2 и V3)");
       else [0, 1].forEach(function (k) {
         if (typeof ex[k] !== "string" || (ex[k].match(/___/g) || []).length !== 1) {

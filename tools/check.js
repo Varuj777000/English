@@ -43,7 +43,8 @@ const rel = function (p) { return path.relative(ROOT, p).split(path.sep).join("/
 function scriptsOf(htmlFile) {
   const html = fs.readFileSync(path.join(ROOT, htmlFile), "utf8");
   const res = [];
-  html.replace(/<script[^>]*\ssrc=["']([^"']+)["']/g, function (m, src) { res.push(src); });
+  // ?v=<хеш> (кэш-бастинг, ставит tools/sync-scripts.js) отбрасываем
+  html.replace(/<script[^>]*\ssrc=["']([^"']+)["']/g, function (m, src) { res.push(src.replace(/\?.*$/, "")); });
   return res;
 }
 const htmlFiles = fs.readdirSync(ROOT).filter(function (f) { return f.endsWith(".html"); });
@@ -86,6 +87,7 @@ function fakeEl() {
   });
   return el;
 }
+function makeContext() {
 const store = {};
 const fakeDoc = {
   addEventListener: function () {}, getElementById: function () { return null; },
@@ -106,7 +108,9 @@ const sandbox = {
   Blob: function () {}
 };
 sandbox.window = sandbox;
-const ctx = vm.createContext(sandbox);
+return vm.createContext(sandbox);
+}
+const ctx = makeContext();
 function ev(code) { return vm.runInContext(code, ctx); }
 
 const loadErrors = [];
@@ -292,6 +296,120 @@ report("2. explain у упражнений",
       " g.level = 'B1'; buildLesson(g, 20); buildWarmup(g); pickReviewItems(g, 10); })()");
   } catch (e) { p.push("normalizeProgress(мусор) + buildLesson: " + e.message); }
   report("9. Сохранение и нормализация прогресса", p, "«Уже знаю» сохраняется, мусор не ломает урок");
+})();
+
+// 10. Страницы грузят только нужные данные (tools/scripts-manifest.js)
+(function () {
+  const syncTool = require("./sync-scripts.js");
+  const manifest = require("./scripts-manifest.js");
+
+  // (a) страницы совпадают с манифестом
+  report("10a. Страницы синхронизированы с манифестом", syncTool.sync(false).map(function (b) { return b + " — запустите: node tools/sync-scripts.js"; }),
+    htmlFiles.length + " страниц");
+
+  // Определения функций и констант верхнего уровня во всех js/*.js:
+  // имя -> { file, body } (тело — до строки, где скобка закрывается в первой колонке)
+  const defs = {};
+  fs.readdirSync(path.join(ROOT, "js")).filter(function (f) { return f.endsWith(".js"); }).forEach(function (f) {
+    indexDefs("js/" + f, fs.readFileSync(path.join(ROOT, "js", f), "utf8"));
+  });
+  function indexDefs(file, text) {
+    const lines = text.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/^(?:async\s+)?function\s+([A-Za-z_$][\w$]*)|^(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=/);
+      if (!m) continue;
+      const name = m[1] || m[2];
+      // конец определения: сама строка, если оператор в ней закончен; иначе первая строка с закрывающей скобкой в 1-й колонке
+      let j = i;
+      const one = lines[i].replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`/g, "");
+      const bal = function (o, c) { return one.split(o).length - one.split(c).length; };
+      const complete = /;\s*$/.test(lines[i]) && bal("{", "}") <= 0 && bal("(", ")") <= 0 && bal("[", "]") <= 0;
+      if (!complete) while (j + 1 < lines.length && !(j > i && /^[}\]\)][;,)]*\s*$/.test(lines[j]))) j++;
+      (defs[name] = defs[name] || []).push({ file: file, isFn: !!m[1] || /=\s*(?:async\s*)?(?:function|\([^)]*\)\s*=>)/.test(lines[i]), body: lines.slice(i, j + 1).join("\n") });
+    }
+  }
+  function strip(code) { // комментарии и строки не считаем
+    return code.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:"'\\])\/\/.*$/gm, "$1");
+  }
+
+  const dataLists = ["topics", "exercises", "texts", "words", "placement", "checkpoints", "testPassages", "stories", "verbs", "writing", "writingPitfalls", "verbExamples"];
+  const rows = [];
+  const pAll = [];
+  Object.keys(manifest.pages).forEach(function (page) {
+    const problems = [];
+    const files = syncTool.pageFiles(manifest, page);
+    const logic = files.filter(function (f) { return !f.startsWith("js/pages/"); });
+    const controllers = files.filter(function (f) { return f.startsWith("js/pages/"); });
+
+    // (b) свежий контекст только со скриптами страницы + validateData()
+    const pctx = makeContext();
+    logic.forEach(function (f) {
+      try { new vm.Script(fs.readFileSync(path.join(ROOT, f), "utf8"), { filename: f }).runInContext(pctx); }
+      catch (e) { problems.push("загрузка " + f + ": " + e.message); }
+    });
+    const sizes = {};
+    dataLists.forEach(function (n) {
+      const v = vm.runInContext("DATA." + n, pctx);
+      sizes[n] = Array.isArray(v) ? v.length : Object.keys(v).length;
+    });
+    if (vm.runInContext("typeof validateData", pctx) === "function") {
+      try {
+        (vm.runInContext("validateData()", pctx) || []).slice(0, 5).forEach(function (e) { problems.push("validateData (частичные данные): " + e); });
+      } catch (e) { problems.push("validateData упала: " + e.message); }
+    }
+
+    // Корни анализа: контроллер страницы (или inline-скрипт index.html)
+    let rootText = controllers.map(function (f) { return fs.readFileSync(path.join(ROOT, f), "utf8"); }).join("\n");
+    if (page === "index.html") {
+      const m = fs.readFileSync(path.join(ROOT, page), "utf8").match(/<script>([\s\S]*?)<\/script>/);
+      rootText += "\n" + (m ? m[1] : "");
+    }
+    rootText = strip(rootText);
+    // имена, определённые в самом контроллере, ищем в нём же
+    const own = {};
+    controllers.forEach(function (f) { indexDefs(f, fs.readFileSync(path.join(ROOT, f), "utf8")); });
+    // (c) идём по графу вызовов: корень -> функции из загруженных файлов -> их тела
+    const loaded = new Set(logic.concat(controllers));
+    const seen = new Set();
+    const needData = {}; // DATA.x -> откуда
+    const missing = {};  // имя функции -> где вызвана
+    function visit(text, from, fn) {
+      const tolerant = (manifest.emptyOk && manifest.emptyOk[fn]) || [];
+      ((manifest.implies && manifest.implies[fn]) || []).forEach(function (n) { if (!needData[n]) needData[n] = from; });
+      (text.match(/DATA\.([A-Za-z]+)/g) || []).forEach(function (m) {
+        const n = m.slice(5);
+        if (tolerant.indexOf(n) === -1 && !needData[n]) needData[n] = from;
+      });
+      const re = /([A-Za-z_$][\w$]*)(\s*\()?/g;
+      let m;
+      while ((m = re.exec(text))) {
+        const name = m[1], d = defs[name];
+        if (!d || seen.has(name)) continue;
+        const here = d.filter(function (x) { return loaded.has(x.file); });
+        if (here.length) {
+          seen.add(name);
+          here.forEach(function (x) { visit(strip(x.body), name + " (" + x.file + ")", name); });
+        } else if (m[2] && d.some(function (x) { return x.isFn; }) && text.slice(Math.max(0, m.index - 7), m.index) !== "typeof ") {
+          if (!missing[name]) missing[name] = from + " -> " + d[0].file;
+        }
+      }
+    }
+    visit(rootText, page, null);
+    Object.keys(needData).forEach(function (n) {
+      if (dataLists.indexOf(n) !== -1 && !sizes[n]) problems.push("DATA." + n + " пуст на странице, а нужен: " + needData[n]);
+    });
+    Object.keys(missing).forEach(function (n) {
+      problems.push("функция " + n + "() вызывается (" + missing[n] + "), но её файл не загружен на странице");
+    });
+    // «лишние» данные: загружены, но ни разу не нужны (только информация)
+    const extra = dataLists.filter(function (n) { return sizes[n] && !needData[n] && n !== "verbExamples" && n !== "writingPitfalls" && n !== "testPassages"; });
+    if (extra.length) warn(page + ": загружены, но не используются: DATA." + extra.join(", DATA."));
+    problems.forEach(function (p) { pAll.push(page + ": " + p); });
+    const bytes = files.reduce(function (a, f) { return a + fs.statSync(path.join(ROOT, f)).size; }, 0);
+    rows.push(page.padEnd(15) + String(Math.round(bytes / 1024)).padStart(6) + " КБ   нужны: " + Object.keys(needData).filter(function (n) { return dataLists.indexOf(n) !== -1; }).join(", "));
+  });
+  report("10b/c. Каждая страница на своих данных: validateData, DATA.*, вызываемые функции", pAll, Object.keys(manifest.pages).length + " страниц");
+  console.log("  " + rows.join("\n  ") + "\n");
 })();
 
 const secs = ((Date.now() - t0) / 1000).toFixed(1);

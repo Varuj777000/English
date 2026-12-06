@@ -25,15 +25,32 @@ function allWords(progress) {
   return DATA.words.concat(progress.customWords);
 }
 
+// Встроенные слова по ключу — строится при первом обращении (перестраивается, если
+// длина DATA.words изменилась). При дубликатах ключа остаётся первое, как у find().
+const WORD_INDEX = { count: -1, map: null };
+function builtinWordByKey(key) {
+  if (WORD_INDEX.count !== DATA.words.length) {
+    WORD_INDEX.map = new Map();
+    DATA.words.forEach(function (w) {
+      const k = wordKey(w.en);
+      if (!WORD_INDEX.map.has(k)) WORD_INDEX.map.set(k, w);
+    });
+    WORD_INDEX.count = DATA.words.length;
+  }
+  return WORD_INDEX.map.get(key);
+}
+
 // Найти слово среди встроенных или своих (или undefined).
 function findWord(progress, en) {
-  const key = wordKey(en);
-  return allWords(progress).find(function (w) { return wordKey(w.en) === key; });
+  return wordByKey(progress, wordKey(en));
 }
 
 // То же самое, но по уже готовому ключу (используется в повторении слов).
+// Встроенные идут раньше своих — как и в allWords(). Своих мало: ищем по ним линейно.
 function wordByKey(progress, key) {
-  return allWords(progress).find(function (w) { return wordKey(w.en) === key; });
+  const builtin = builtinWordByKey(key);
+  if (builtin) return builtin;
+  return progress.customWords.find(function (w) { return wordKey(w.en) === key; });
 }
 
 // Поставить слово в очередь повторения (если его там ещё нет).

@@ -36,6 +36,20 @@ function pickVoice(accent) {
     null;
 }
 
+// Настройки озвучки без разбора всего прогресса (JSON до сотен КБ) на каждый клик 🔊:
+// разбираем заново, только если сырая строка в localStorage изменилась.
+let speechSettingsCache = null; // { raw, settings }
+function speechSettings() {
+  let raw = null;
+  try { raw = localStorage.getItem(STORAGE_KEY); } catch (e) { raw = null; }
+  if (raw === null || !speechSettingsCache || speechSettingsCache.raw !== raw) {
+    const settings = loadProgress().settings;
+    if (raw === null) return settings; // прогресса ещё нет — не кэшируем
+    speechSettingsCache = { raw: raw, settings: settings };
+  }
+  return speechSettingsCache.settings;
+}
+
 // Озвучить текст. rateOverride — необязательно: если задан, используется
 // вместо сохранённой в настройках скорости (нужно для разовой кнопки
 // «Помедленнее» на диктантах — она не должна менять настройку насовсем).
@@ -44,9 +58,9 @@ function speak(text, rateOverride) {
   const clean = String(text || "").trim();
   if (!clean || !ttsSupported()) return false;
 
-  const progress = loadProgress();
-  const accent = progress.settings.speechAccent || "en-US";
-  const rate = rateOverride || (progress.settings.speechRate === "slow" ? 0.7 : 1);
+  const settings = speechSettings();
+  const accent = settings.speechAccent || "en-US";
+  const rate = rateOverride || (settings.speechRate === "slow" ? 0.7 : 1);
 
   speechSynthesis.cancel(); // не копим очередь, если нажали несколько кнопок подряд
   const utter = new SpeechSynthesisUtterance(clean);
@@ -64,9 +78,9 @@ function speak(text, rateOverride) {
 // у speak(). Возвращает true, если озвучка запущена.
 function speakDialogue(lines, rateOverride) {
   if (!ttsSupported() || !lines || !lines.length) return false;
-  const progress = loadProgress();
-  const accent = progress.settings.speechAccent || "en-US";
-  const rate = rateOverride || (progress.settings.speechRate === "slow" ? 0.7 : 1);
+  const settings = speechSettings();
+  const accent = settings.speechAccent || "en-US";
+  const rate = rateOverride || (settings.speechRate === "slow" ? 0.7 : 1);
   const main = pickVoice(accent);
   const voices = speechSynthesis.getVoices().filter(function (v) { return /^en/i.test(v.lang); });
   const other = voices.filter(function (v) { return v !== main; })[0] || null;

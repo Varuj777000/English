@@ -41,12 +41,13 @@ function practiceTopics() {
 }
 
 // Открыт ли следующий уровень? (слабых тем на текущем уровне почти не осталось)
-function isNextLevelUnlocked(progress) {
+// topics — готовый practiceTopics(), если вызывающий уже его посчитал (необязательно).
+function isNextLevelUnlocked(progress, topicsWithExercises) {
   const N = RULES.nextLevel;
   const level = workingLevel(progress);
   if (levelIndex(level) >= LEVELS.length - 1) return false;
 
-  const topics = practiceTopics().filter(function (t) { return t.level === level; });
+  const topics = (topicsWithExercises || practiceTopics()).filter(function (t) { return t.level === level; });
   if (topics.length === 0) return true; // на этом уровне пока нечего решать
 
   let practiced = 0;
@@ -72,13 +73,14 @@ function buildLesson(progress, minutes) {
   const total = lessonExerciseCount(minutes);
   const level = workingLevel(progress);
   const levelIdx = levelIndex(level);
-  const nextUnlocked = isNextLevelUnlocked(progress);
+  const practice = practiceTopics(); // один раз на занятие
+  const nextUnlocked = isNextLevelUnlocked(progress, practice);
   const today = todayStr();
 
   // ---------- 1. Пулы тем ----------
   const main = [];   // ваш уровень и ниже (+ слабые темы выше уровня, например из чата)
   const next = [];   // следующий уровень, если он открыт
-  practiceTopics().forEach(function (t) {
+  practice.forEach(function (t) {
     const idx = levelIndex(t.level);
     const stats = progress.topics[t.id];
     if (idx <= levelIdx) main.push(t.id);
@@ -168,6 +170,14 @@ function buildLesson(progress, minutes) {
     items.push(it);
   });
 
+  // Сколько свободных (не диктантов и не взятых) упражнений осталось в теме. Считаем один раз на
+  // тему, дальше уменьшаем при каждом взятии: used меняется только внутри fill().
+  const freeLeft = {};
+  function freeCount(id) {
+    if (freeLeft[id] === undefined) freeLeft[id] = freeExercises(id, used).length;
+    return freeLeft[id];
+  }
+
   function fill(pool, count) {
     let added = 0;
     let cap = L.maxPerTopic;
@@ -175,11 +185,11 @@ function buildLesson(progress, minutes) {
     while (added < count && pool.length > 0 && guard++ < 500) {
       // Темы, у которых ещё не исчерпан лимит и есть свободные упражнения
       const open = pool.filter(function (id) {
-        return (perTopic[id] || 0) < cap && freeExercises(id, used).length > 0;
+        return (perTopic[id] || 0) < cap && freeCount(id) > 0;
       });
       if (open.length === 0) {
         // Все темы упёрлись в лимит — поднимаем лимит, если упражнения ещё есть
-        const anyLeft = pool.some(function (id) { return freeExercises(id, used).length > 0; });
+        const anyLeft = pool.some(function (id) { return freeCount(id) > 0; });
         if (!anyLeft) break;
         cap += 1;
         continue;
@@ -187,6 +197,7 @@ function buildLesson(progress, minutes) {
       const topicId = weightedPick(open, function (id) { return topicWeight(progress, id); });
       const exId = pickExercise(progress, topicId, used);
       used[exId] = true;
+      freeLeft[topicId] -= 1;
       perTopic[topicId] = (perTopic[topicId] || 0) + 1;
       items.push({ kind: "exercise", id: exId, topic: topicId });
       added += 1;

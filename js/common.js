@@ -134,8 +134,31 @@ function dayWord(n) {
 
 // Найти тему по ID (или undefined, если такой нет).
 function findTopic(topicId) {
-  return DATA.topics.find(function (t) { return t.id === topicId; });
+  ensureIndexes();
+  return INDEX.topicById.get(topicId);
 }
+
+// Индексы для быстрого поиска: строятся при первом обращении. DATA после загрузки
+// страницы не меняется, но на всякий случай индекс перестраивается, если длина
+// DATA.topics / DATA.exercises стала другой (дешёвая проверка).
+const INDEX = { topicCount: -1, exerciseCount: -1, topicById: null, byTopic: null };
+
+function ensureIndexes() {
+  if (INDEX.topicCount === DATA.topics.length && INDEX.exerciseCount === DATA.exercises.length) return;
+  INDEX.topicById = new Map();
+  DATA.topics.forEach(function (t) {
+    if (!INDEX.topicById.has(t.id)) INDEX.topicById.set(t.id, t); // как find(): первая совпавшая
+  });
+  INDEX.byTopic = new Map();
+  DATA.exercises.forEach(function (e) {
+    let list = INDEX.byTopic.get(e.topic);
+    if (!list) INDEX.byTopic.set(e.topic, list = []);
+    list.push(e); // порядок как в DATA.exercises
+  });
+  INDEX.topicCount = DATA.topics.length;
+  INDEX.exerciseCount = DATA.exercises.length;
+}
+
 
 // Номер уровня: A1 → 0, A2 → 1, B1 → 2 ...
 function levelIndex(level) {
@@ -143,8 +166,11 @@ function levelIndex(level) {
 }
 
 // Упражнения одной темы.
+// Возвращает общий массив из индекса — НЕ изменяйте его (все вызывающие только фильтруют / берут length).
+const NO_EXERCISES = [];
 function exercisesOfTopic(topicId) {
-  return DATA.exercises.filter(function (e) { return e.topic === topicId; });
+  ensureIndexes();
+  return INDEX.byTopic.get(topicId) || NO_EXERCISES;
 }
 
 // Сколько вопросов к текстам (все они относятся к теме "reading").
